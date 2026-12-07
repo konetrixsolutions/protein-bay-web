@@ -1,0 +1,124 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
+const severities = ['info', 'low', 'moderate', 'high', 'critical'];
+
+function evaluate(report, exitCode, expectedDependencies) {
+  if (![0, 1].includes(exitCode) || !report || typeof report !== 'object' || Object.hasOwn(report, 'error') || report.auditReportVersion !== 2) {
+    throw new Error('Audit execution or response failed');
+  }
+  const counts = report.metadata?.vulnerabilities;
+  if (!counts || typeof report.vulnerabilities !== 'object' || !report.vulnerabilities || Array.isArray(report.vulnerabilities)) throw new Error('Invalid audit schema');
+  if (Object.keys(counts).some(key => ![...severities, 'total'].includes(key))) throw new Error('Unknown severity counter');
+  const dependencies = report.metadata?.dependencies;
+  if (!dependencies || !Number.isSafeInteger(dependencies.total) || dependencies.total < 1 || (expectedDependencies !== undefined && dependencies.total !== expectedDependencies)) throw new Error('Audit scope mismatch');
+  for (const level of [...severities, 'total']) {
+    if (!Number.isSafeInteger(counts[level]) || counts[level] < 0) throw new Error('Invalid severity counts');
+  }
+  const actual = Object.fromEntries(severities.map(level => [level, 0]));
+  for (const [name, vulnerability] of Object.entries(report.vulnerabilities)) {
+    if (!name || !vulnerability || !severities.includes(vulnerability.severity) || !Array.isArray(vulnerability.via) || !vulnerability.via.length) throw new Error('Invalid vulnerability record');
+    for (const advisory of vulnerability.via) {
+      const severity = typeof advisory === 'string' ? report.vulnerabilities[advisory]?.severity : advisory?.severity;
+      if (!severities.includes(severity) || severities.indexOf(severity) > severities.indexOf(vulnerability.severity)) throw new Error('Inconsistent advisory severity');
+      if (typeof advisory !== 'string' && (!advisory || typeof advisory.title !== 'string' || typeof advisory.url !== 'string')) throw new Error('Invalid advisory');
+    }
+    actual[vulnerability.severity]++;
+  }
+  if (severities.some(level => actual[level] !== counts[level]) || severities.reduce((sum, level) => sum + counts[level], 0) !== counts.total) throw new Error('Inconsistent audit counts');
+  const block = counts.high > 0 || counts.critical > 0;
+  // --audit-level=high must agree with the independently validated payload.
+  if ((exitCode === 1) !== block) throw new Error('Audit exit status contradicts response');
+  return { block, counts };
+}
+
+function prepareAudit(projectDir = process.cwd(), inherited = process.env) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8'));
+  const lock = JSON.parse(fs.readFileSync(path.join(projectDir, 'package-lock.json'), 'utf8'));
+  if (pkg.workspaces !== undefined || lock.packages?.['']?.workspaces !== undefined) throw new Error('Workspaces require a separately reviewed audit scope');
+  if (lock.lockfileVersion !== 3 || !lock.packages || !lock.packages[''] || Object.keys(lock.packages).length < 2) throw new Error('Missing/unsupported/incomplete dependency lock');
+  const declarations = ['dependencies', 'devDependencies', 'optionalDependencies'];
+  function normalized(value) {
+    if (value === undefined) return '{}';
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.values(value).some(v => typeof v !== 'string')) throw new Error('Invalid manifest declarations');
+    return JSON.stringify(Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))));
+  }
+  for (const kind of declarations) if (normalized(pkg[kind]) !== normalized(lock.packages[''][kind])) throw new Error('Manifest and lock declarations differ');
+  function resolveDependency(from, name) {
+    if (!/^(?:@[\w.-]+\/)?[\w.-]+$/.test(name)) throw new Error('Invalid dependency name');
+    let parent = from;
+    while (true) {
+      const key = (parent ? parent + '/' : '') + 'node_modules/' + name;
+      if (Object.hasOwn(lock.packages, key)) return;
+      if (!parent) throw new Error('Dependency missing from lock');
+      const next = path.posix.dirname(parent);
+      parent = next === '.' ? '' : next;
+    }
+  }
+  for (const [key, value] of Object.entries(lock.packages)) {
+    if (key) {
+      if (!key.startsWith('node_modules/') || key.split('/').some(part => ['..', '.'].includes(part)) || value.link || typeof value.version !== 'string' || typeof value.integrity !== 'string' || !/^sha(?:256|384|512)-[A-Za-z0-9+/=]+$/.test(value.integrity)) throw new Error('Unsupported linked or incomplete lock entry');
+      const resolved = new URL(value.resolved);
+      if (resolved.protocol !== 'https:' || resolved.hostname !== 'registry.npmjs.org' || resolved.username || resolved.password || resolved.search || resolved.hash) throw new Error('Only complete public npm-registry locks are approved');
+    }
+    for (const kind of ['dependencies', 'optionalDependencies']) for (const name of Object.keys(value[kind] || {})) resolveDependency(key, name);
+    if (!key) for (const kind of ['devDependencies', 'optionalDependencies']) for (const name of Object.keys(value[kind] || {})) resolveDependency('', name);
+  }
+  const nodeDir = path.dirname(process.execPath);
+  const npmCli = process.platform === 'win32' ? path.join(nodeDir, 'node_modules/npm/bin/npm-cli.js') : path.resolve(nodeDir, '../lib/node_modules/npm/bin/npm-cli.js');
+  if (!fs.existsSync(npmCli)) throw new Error('Cannot locate pinned distribution npm CLI');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'protein-bay-isolated-audit-'));
+  const cwd = path.join(root, 'project');
+  fs.mkdirSync(cwd);
+  const manifest = { name: pkg.name, version: pkg.version };
+  for (const kind of declarations) if (pkg[kind]) manifest[kind] = pkg[kind];
+  fs.writeFileSync(path.join(cwd, 'package.json'), JSON.stringify(manifest));
+  fs.copyFileSync(path.join(projectDir, 'package-lock.json'), path.join(cwd, 'package-lock.json'));
+  const userConfig = path.join(root, 'user.npmrc');
+  const globalConfig = path.join(root, 'global.npmrc');
+  fs.writeFileSync(userConfig, ''); fs.writeFileSync(globalConfig, '');
+  // Do not forward npm configuration, proxy/auth/TLS overrides, preload code or user config.
+  const env = {};
+  for (const key of Object.keys(inherited)) if (/^(?:PATH|SystemRoot|WINDIR|COMSPEC|PATHEXT)$/i.test(key)) env[key] = inherited[key];
+  Object.assign(env, { HOME: root, USERPROFILE: root, TMP: root, TEMP: root, TMPDIR: root, CI: 'true', NO_COLOR: '1', NPM_CONFIG_CACHE: path.join(root, 'cache'), NPM_CONFIG_USERCONFIG: userConfig, NPM_CONFIG_GLOBALCONFIG: globalConfig, NPM_CONFIG_UPDATE_NOTIFIER: 'false' });
+  const args = ['audit', '--json', '--audit-level=high', '--include=prod', '--include=dev', '--include=optional', '--audit=true', '--workspaces=false', '--package-lock-only', '--ignore-scripts', '--strict-ssl=true', '--registry=https://registry.npmjs.org'];
+  return { npmCli, args, env, cwd, expectedDependencies: Object.keys(lock.packages).length - 1 };
+}
+
+function print(report, result) {
+  console.log('Dependency policy counts: ' + JSON.stringify(result.counts));
+  for (const [name, item] of Object.entries(report.vulnerabilities)) {
+    console.log(JSON.stringify({ package: name, severity: item.severity, range: item.range, advisories: item.via.filter(v => typeof v === 'object').map(v => ({ title: v.title, url: v.url })) }));
+  }
+  console.log(result.block ? 'FAILED: High/Critical dependency vulnerabilities.' : 'PASS: no High/Critical vulnerabilities; all lower-severity findings remain reported.');
+}
+
+function main() {
+  let report, status, expectedDependencies;
+  if (process.argv[2] === '--fixture') {
+    report = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+    status = Number(process.argv[4]);
+  } else {
+    const plan = prepareAudit();
+    expectedDependencies = plan.expectedDependencies;
+    const version = spawnSync(process.execPath, [plan.npmCli, '--version'], { cwd: plan.cwd, env: plan.env, encoding: 'utf8' });
+    if (version.error || version.status !== 0 || version.stdout.trim() !== require('../tools.json').npm) throw new Error('Unapproved npm version');
+    const run = spawnSync(process.execPath, [plan.npmCli, ...plan.args], {
+      encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 180000,
+      cwd: plan.cwd, env: plan.env,
+    });
+    if (run.error || run.signal) throw new Error('npm audit failed to execute');
+    status = run.status;
+    report = JSON.parse(run.stdout);
+  }
+  const result = evaluate(report, status, expectedDependencies);
+  print(report, result);
+  process.exitCode = result.block ? 1 : 0;
+}
+
+if (require.main === module) {
+  try { main(); } catch { console.error('FAILED: npm audit unavailable, invalid, incomplete or inconsistent; no clean result inferred.'); process.exitCode = 2; }
+}
+module.exports = { evaluate, prepareAudit };

@@ -1,0 +1,40 @@
+{
+  "node": "24.16.0",
+  "npm": "11.13.0",
+  "python": "3.12.12",
+  "semgrep": "1.187.0",
+  "actions": {
+    "actions/checkout": { "version": "v4.3.1", "sha": "34e114876b0b11c390a56381ad16ebd13914f8d5" },
+    "actions/setup-node": { "version": "v4.4.0", "sha": "49933ea5288caeca8642d1e84afbd3f7d6820020" }
+  },
+  "binaries": {
+    "gitleaks": {
+      "version": "8.30.1",
+      "repository": "gitleaks/gitleaks",
+      "tag": "v8.30.1",
+      "linux": { "asset": "gitleaks_8.30.1_linux_x64.tar.gz", "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb", "executable": "gitleaks" },
+      "win32": { "asset": "gitleaks_8.30.1_windows_x64.zip", "sha256": "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e", "executable": "gitleaks.exe" }
+    },
+    "actionlint": {
+      "version": "1.7.12",
+      "repository": "rhysd/actionlint",
+      "tag": "v1.7.12",
+      "linux": { "asset": "actionlint_1.7.12_linux_amd64.tar.gz", "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8", "executable": "actionlint" },
+      "win32": { "asset": "actionlint_1.7.12_windows_amd64.zip", "sha256": "6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9", "executable": "actionlint.exe" }
+    },
+    "zizmor": {
+      "version": "1.33.1",
+      "repository": "zizmorcore/zizmor",
+      "tag": "v1.33.1",
+      "linux": { "asset": "zizmor-x86_64-unknown-linux-gnu.tar.gz", "sha256": "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43", "executable": "zizmor" },
+      "win32": { "asset": "zizmor-x86_64-pc-windows-msvc.zip", "sha256": "f02ebeedf651da468b4de19d31f0609050af74e11be41dc46d82e355cf44f68b", "executable": "zizmor.exe" }
+    },
+    "uv": {
+      "version": "0.13.10",
+      "repository": "astral-sh/uv",
+      "tag": "0.13.10",
+      "linux": { "asset": "uv-x86_64-unknown-linux-gnu.tar.gz", "sha256": "bf65ac1a0af10f92c522d91ac096c7c0a39657647b155577e7836c2cbbb4526c", "executable": "uv-x86_64-unknown-linux-gnu/uv" },
+      "win32": { "asset": "uv-x86_64-pc-windows-msvc.zip", "sha256": "297b3881fe1adfb922becc2c1613202abb41dc83ea5ff43d472aa087ca1f8683", "executable": "uv.exe" }
+    }
+  }
+}
