@@ -1,0 +1,259 @@
+name: ProteinBay Frontend Security and Quality
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+      - ready_for_review
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proteinbay-web-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  SEMGREP_SEND_METRICS: "off"
+  SEMGREP_ENABLE_VERSION_CHECK: "0"
+  NODE_VERSION: "24.16.0"
+
+jobs:
+  secret_scan:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out proposed revision
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          token: ""
+      - name: Install verified Gitleaks
+        run: node security/scripts/install-tools.cjs gitleaks
+      - name: Validate secret scanner controls
+        run: node --test security/tests/secret-scan.test.cjs
+      - name: Scan history and proposed tracked tree
+        run: node security/scripts/secret-scan.cjs
+
+  dependency_scan:
+    name: Dependency vulnerability scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out proposed revision
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          token: ""
+      - name: Validate dependency policy controls
+        run: node --test security/tests/audit-policy.test.cjs
+      - name: Scan locked dependencies
+        run: node security/scripts/audit-policy.cjs
+
+  sast:
+    name: Semgrep SAST
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out proposed revision
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          token: ""
+      - name: Install verified uv
+        run: node security/scripts/install-tools.cjs uv
+      - name: Install hash-pinned Semgrep
+        run: node security/scripts/install-semgrep.cjs
+      - name: Validate frontend Semgrep rules
+        run: node --test security/tests/sast.test.cjs
+      - name: Scan frontend JavaScript and TypeScript
+        run: node security/scripts/sast.cjs
+
+  workflow_audit:
+    name: Workflow security audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out proposed revision
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          token: ""
+      - name: Install verified workflow tools
+        run: node security/scripts/install-tools.cjs actionlint zizmor uv
+      - name: Install workflow policy environment
+        run: node security/scripts/install-semgrep.cjs
+      - name: Verify security inventory
+        run: node security/scripts/integrity.cjs
+      - name: Validate workflow policy controls
+        run: node --test security/tests/gate.test.cjs security/tests/workflow.test.cjs security/tests/integrity.test.cjs
+      - name: Audit workflow configuration
+        run: node security/scripts/workflow-audit.cjs
+
+  lint:
+    name: ESLint validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out proposed revision
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          token: ""
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run ESLint
+        run: npm run lint
+
+  typecheck:
+    name: TypeScript validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out proposed revision
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          token: ""
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run local TypeScript compiler
+        run: npm exec tsc -- --noEmit
+
+  build:
+    name: Next.js production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:5000
+    steps:
+      - name: Check out proposed revision
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          token: ""
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Build production bundle
+        run: npm run build
+
+  tests:
+    name: Existing automated tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out proposed revision
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          token: ""
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run configured test script
+        shell: bash
+        run: |
+          if node -e 'const p=require("./package.json"); process.exit(p.scripts?.test ? 0 : 1)';
+          then
+            npm test
+          else
+            echo "No application test script is configured; no application tests were executed."
+          fi
+
+  pr_validation_gate:
+    name: protein-bay-web-validation-gate
+    needs:
+      - secret_scan
+      - dependency_scan
+      - sast
+      - workflow_audit
+      - lint
+      - typecheck
+      - build
+      - tests
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Select Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          token: ""
+      - name: Require explicit success from every mandatory job
+        env:
+          PROTEINBAY_VALIDATION_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          node <<'GATE'
+          'use strict';
+          const required = [
+            'secret_scan',
+            'dependency_scan',
+            'sast',
+            'workflow_audit',
+            'lint',
+            'typecheck',
+            'build',
+            'tests',
+          ];
+          try {
+            const results = JSON.parse(process.env.VALATION_NEEDS || '');
+            if (!results || typeof results !== 'object' || Array.isArray(results)) throw new Error();
+            const ids = Object.keys(results).sort();
+            if (JSON.stringify(ids) !== JSON.stringify([...required].sort())) throw new Error();
+            const failed = required.filter(id => results[id]?.result !== 'success');
+            if (failed.length) throw new Error('Failed jobs: ' + failed.join(', '));
+            console.log('ProteinBay frontend validation gate: all mandatory jobs succeeded.');
+          } catch (error) {
+            console.error('ProteinBay frontend validation gate FAILED: ' + (error.message || 'invalid dependency result'));
+            process.exitCode = 1;
+          }
+          GATE
