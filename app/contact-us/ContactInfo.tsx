@@ -1,6 +1,5 @@
 import { MdOutlineEmail, MdLocationOn } from "react-icons/md";
 import { LuPhoneCall } from "react-icons/lu";
-import { IoChevronForward } from "react-icons/io5";
 
 const contactItems = [
   {
@@ -28,20 +27,20 @@ const contactItems = [
 
 const ContactInfo = () => {
   return (
-    <div className="rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.05)] sm:p-6">
+    <div className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-6">
       {/* Header */}
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#3f7d3f]">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand-forest">
           Contact
         </p>
 
-        <h2 className="mt-1 text-xl font-bold tracking-tight text-[#173b1b]">
+        <h2 className="mt-1 text-xl font-bold tracking-tight text-brand-charcoal">
           Get in Touch
         </h2>
 
         <p className="mt-1 text-xs leading-5 text-muted-foreground">
-          We're here to help with any questions you may have.
+          We&apos;re here to help with any questions you may have.
         </p>
       </div>
 
@@ -54,9 +53,9 @@ const ContactInfo = () => {
           return (
             <div
               key={item.label}
-              className="group flex items-start gap-3 rounded-xl p-3 transition-all duration-200 hover:bg-[#f7f9f4]"
+              className="group flex items-start gap-3 rounded-xl p-3 transition-all duration-200"
             >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#edf4e9] text-[#173b1b] transition-all duration-200 group-hover:bg-[#173b1b] group-hover:text-white">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-brand-forest transition-all duration-200">
                 <Icon size={18} />
               </div>
 
@@ -65,15 +64,10 @@ const ContactInfo = () => {
                   {item.label}
                 </p>
 
-                <p className="mt-1 text-sm font-medium leading-5 text-[#405046]">
+                <p className="mt-1 text-sm font-medium leading-5 text-brand-charcoal">
                   {item.value}
                 </p>
               </div>
-
-              <IoChevronForward
-                size={14}
-                className="mt-3 text-[#b2bbb4] opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100"
-              />
             </div>
           );
         })}

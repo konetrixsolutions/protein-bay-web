@@ -171,7 +171,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
       toast.success(response.data?.message || "Account created successfully!");
       onBackToLogin();
     } catch (error) {
-      console.error("Signup error:", error);
+
 
       if (axios.isAxiosError(error)) {
         const responseData = error.response?.data;
@@ -271,7 +271,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
             <button
               type="button"
               onClick={onBackToLogin}
-              className="mb-4 flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
+              className="mb-4 flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors"
             >
               <ArrowLeft size={17} />
               Back to Login
@@ -406,7 +406,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground"
                   >
                     {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
                   </button>
@@ -443,7 +443,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-primary"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground"
                   >
                     {showConfirmPassword ? (
                       <EyeOff size={19} />
@@ -512,7 +512,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
                 <button
                   type="button"
                   onClick={onBackToLogin}
-                  className="font-semibold text-primary transition-colors hover:underline"
+                  className="font-semibold text-primary transition-colors "
                 >
                   Login
                 </button>

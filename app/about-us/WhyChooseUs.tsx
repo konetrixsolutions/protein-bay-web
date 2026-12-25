@@ -2,14 +2,14 @@ import { whyChooseUs } from "./about-data";
 
 const WhyChooseUs = () => {
   return (
-    <section className="mt-20">
+    <section className="mt-12 lg:mt-16">
       {/* Heading */}
       <div className="text-center">
-        <h2 className="text-3xl font-bold">
+        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
           Why Choose <span className="text-primary">ProteinBay?</span>
         </h2>
 
-        <div className="mx-auto mt-3 h-1 w-16 rounded-full bg-primary" />
+        <div className="mx-auto mt-3 h-1 w-16 rounded-full bg-brand-gold" />
 
         <p className="mx-auto mt-5 max-w-2xl text-muted-foreground">
           Every ProteinBay product is created with quality, transparency and
@@ -19,7 +19,7 @@ const WhyChooseUs = () => {
 
       {/* Cards */}
 
-      <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 xl:grid-cols-6">
         {whyChooseUs.map((item) => {
           const Icon = item.icon;
 
@@ -32,14 +32,14 @@ const WhyChooseUs = () => {
                 border
                 border-border
                 bg-white
-                p-6
+                p-4
                 text-center
                 shadow-sm
                 transition-all
                 duration-300
-                hover:-translate-y-2
-                hover:border-primary
-                hover:shadow-xl
+
+
+
               "
             >
               {/* Icon */}
@@ -56,7 +56,7 @@ const WhyChooseUs = () => {
                   bg-primary-light
                   transition-all
                   duration-300
-                  group-hover:bg-primary
+
                 "
               >
                 <Icon
@@ -65,7 +65,7 @@ const WhyChooseUs = () => {
                     text-primary
                     transition-colors
                     duration-300
-                    group-hover:text-white
+
                   "
                 />
               </div>

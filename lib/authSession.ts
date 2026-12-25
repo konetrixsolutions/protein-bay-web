@@ -16,7 +16,7 @@ export type PendingAuthAction =
     }
   | {
       kind: "wishlist";
-      productVariantId: string;
+      subProductId: string;
       returnTo: string;
     }
   | {
@@ -63,13 +63,14 @@ export const currentReturnPath = () =>
 export const requireAuthentication = async (
   router: ClientRouter,
   action: PendingAuthAction,
+  onVerificationError?: () => void,
 ): Promise<boolean> => {
   try {
     if (await checkAuthSession()) {
       return true;
     }
-  } catch (error) {
-    console.error("Authentication check failed:", error);
+  } catch {
+    onVerificationError?.();
     toast.error("Unable to verify your login. Please try again.");
     return false;
   }
@@ -124,7 +125,7 @@ export const consumePendingAuthAction = (): PendingAuthAction | null => {
 
   if (
     pendingAction.kind === "wishlist" &&
-    typeof pendingAction.productVariantId === "string" &&
+    typeof pendingAction.subProductId === "string" &&
     typeof pendingAction.returnTo === "string"
   ) {
     return pendingAction as PendingAuthAction;

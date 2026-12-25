@@ -18,19 +18,21 @@ const businessHours = [
 
 const BusinessHours = () => {
   return (
-    <div className="rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.05)] sm:p-6">
+    <div className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-6">
       {/* Header */}
 
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#edf4e9] text-[#173b1b]">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-brand-forest">
           <FaRegClock size={18} />
         </div>
 
         <div>
-          <h2 className="text-base font-bold text-[#173b1b]">Business Hours</h2>
+          <h2 className="text-base font-bold text-brand-charcoal">
+            Business Hours
+          </h2>
 
           <p className="mt-0.5 text-xs text-muted-foreground">
-            We're available during these hours
+            We&apos;re available during these hours
           </p>
         </div>
       </div>
@@ -44,22 +46,22 @@ const BusinessHours = () => {
           return (
             <div
               key={item.day}
-              className="flex items-center justify-between rounded-xl px-3 py-3 transition-colors duration-200 hover:bg-[#f7f9f4]"
+              className="flex items-center justify-between rounded-xl px-3 py-3 transition-colors duration-200"
             >
-              <span className="text-sm font-medium text-[#405046]">
+              <span className="text-sm font-medium text-brand-charcoal">
                 {item.day}
               </span>
 
               {isClosed ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff3f0] px-2.5 py-1 text-[11px] font-semibold text-[#c85b4a]">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff3f0] px-2.5 py-1 text-[11px] font-semibold text-destructive">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#c85b4a]" />
                   Closed
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#526157]">
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-muted">
                   <IoCheckmarkCircleOutline
                     size={14}
-                    className="text-[#4a8a4a]"
+                    className="text-brand-forest"
                   />
                   {item.time}
                 </span>

@@ -1,6 +1,9 @@
 "use client";
-
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import Link from "next/link";
+import Image from "next/image";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import axios from "axios";
 import {
@@ -10,15 +13,8 @@ import {
   FiSearch,
   FiShoppingCart,
   FiSliders,
-  FiX,
 } from "react-icons/fi";
-import {
-  FaLeaf,
-  FaFlask,
-  FaUsers,
-  FaShieldAlt,
-  FaMapMarkerAlt,
-} from "react-icons/fa";
+import { FaLeaf } from "react-icons/fa";
 import { toast } from "react-toastify";
 import {
   Pagination,
@@ -29,9 +25,24 @@ import {
   PaginationNext,
   PaginationEllipsis,
 } from "@/components/ui/pagination";
-import { Input } from "@/components/ui/input";
+import { Slider } from "radix-ui";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  collections,
+  collectionProducts,
+  getCatalogProducts,
+  mapProductCards,
+  isUpcoming,
+  type ProductCardData,
+} from "@/lib/catalog";
 import {
   checkAuthSession,
   clearAuthSession,
@@ -46,49 +57,7 @@ interface Category {
   name: string;
 }
 
-interface ProductVariant {
-  id: string;
-  name: string;
-  weightInGrams: number;
-  price: number | string;
-  mrp: number | string;
-  isDefault?: boolean;
-}
-
-interface Product {
-  id: string;
-  name: string;
-  shortDescription?: string;
-  imageUrls?: string[];
-  rating?: number | string;
-  reviewCount?: number;
-  badges?: string[];
-  categoryId?: string;
-
-  category?: {
-    id: string;
-    name: string;
-  };
-
-  variants?: ProductVariant[];
-  productVariants?: ProductVariant[];
-  productVariant?: ProductVariant;
-}
-
-interface ProductCard {
-  id: string;
-  name: string;
-  description: string;
-  image: string;
-  price: number;
-  mrp: number;
-  rating: number;
-  reviewCount: number;
-  badge?: string;
-  categoryId?: string;
-  variantId?: string;
-  variantName?: string;
-}
+type ProductCard = ProductCardData & { name: string; optionCount: number };
 
 interface CartApiItem {
   id?: string;
@@ -99,25 +68,29 @@ interface CartApiItem {
   variantId?: string;
 }
 
-const FALLBACK_IMAGE = "/images/cookie.jpg";
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
+const FALLBACK_IMAGE = "/images/cookie.jpg";
 
 const CategoriesContent = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<ProductCard[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogRetry, setCatalogRetry] = useState(0);
   const [addingCartId, setAddingCartId] = useState<string | null>(null);
   const [addingWishlistId, setAddingWishlistId] = useState<string | null>(null);
   const searchParams = useSearchParams();
+  const collection = collections.find(
+    ({ key }) => key === searchParams.get("collection"),
+  );
   const categoryIdFromUrl = searchParams.get("categoryId");
 
-  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<Record<string, string>>({});
   const [cartQuantities, setCartQuantities] = useState<Record<string, number>>(
     {},
   );
   const [cartItemIds, setCartItemIds] = useState<Record<string, string>>({});
-  const [search, setSearch] = useState("");
   const [selectedCategories, setSelectedCategories] = useState<string[]>(
     categoryIdFromUrl ? [categoryIdFromUrl] : [],
   );
@@ -125,7 +98,9 @@ const CategoriesContent = () => {
   const [minPrice, setMinPrice] = useState(0);
   const [maxPrice, setMaxPrice] = useState(1000);
 
-  const [sortBy, setSortBy] = useState("best-sellers");
+  const [sortBy, setSortBy] = useState(
+    collection?.key === "new" ? "new" : "best-sellers",
+  );
   const [showProductFilter, setShowProductFilter] = useState(true);
   const [showPriceFilter, setShowPriceFilter] = useState(true);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -137,25 +112,19 @@ const CategoriesContent = () => {
         withCredentials: true,
       });
 
-      const wishlistItems = (response.data?.data ?? []) as Array<{
-        productVariant?: { id?: string };
-        productVariantId?: string;
-      }>;
-
-      const nextWishlistIds = wishlistItems
-        .map((item) => item.productVariant?.id ?? item.productVariantId)
-        .filter((id): id is string => Boolean(id));
-
-      setWishlistIds(nextWishlistIds);
+      const entries: Record<string, string> = {};
+      for (const item of response.data.data) {
+        entries[item.subProductId] = item.id;
+      }
+      setWishlistIds(entries);
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         clearAuthSession();
-        setWishlistIds([]);
+        setWishlistIds({});
         return;
       }
 
-      console.error("Wishlist sync error:", error);
-      setWishlistIds([]);
+      setWishlistIds({});
     }
   };
 
@@ -201,7 +170,6 @@ const CategoriesContent = () => {
         return;
       }
 
-      console.error("Cart sync error:", error);
       setCartQuantities({});
       setCartItemIds({});
     }
@@ -228,63 +196,23 @@ const CategoriesContent = () => {
         const categoryData = categoriesResponse.data?.data ?? [];
         setCategories(Array.isArray(categoryData) ? categoryData : []);
 
-        const rawProductData = productsResponse.data?.data;
-        const productData = Array.isArray(rawProductData)
-          ? rawProductData
-          : Array.isArray(rawProductData?.products)
-            ? rawProductData.products
-            : Array.isArray(rawProductData?.data)
-              ? rawProductData.data
-              : [];
-
-        const normalizedProducts: ProductCard[] = productData.map(
-          (product: Product) => {
-            const variants = product.variants ?? product.productVariants ?? [];
-
-            const variant =
-              variants.find((item) => item.isDefault) ??
-              variants[0] ??
-              product.productVariant;
-
-            const price = Number(variant?.price ?? 0);
-            const mrp = Number(variant?.mrp ?? price);
-            const apiImage = product.imageUrls?.[0];
-            const image =
-              apiImage && !apiImage.includes("test.com")
-                ? apiImage
-                : FALLBACK_IMAGE;
-
-            return {
-              id: product.id,
-              name: product.name,
-
-              description:
-                product.shortDescription ??
-                "Healthy nutrition for your everyday goals.",
-              image,
-              price,
-              mrp,
-              rating: Number(product.rating ?? 0),
-              reviewCount: Number(product.reviewCount ?? 0),
-              badge: product.badges?.[0],
-
-              /*
-               * Product filtering must use categoryId.
-               * product.categoryId
-               * category.id
-               */
-
-              categoryId: product.categoryId ?? product.category?.id,
-              variantId: variant?.id,
-              variantName: variant?.name,
-            };
-          },
-        );
+        const catalogProducts = getCatalogProducts(productsResponse.data?.data);
+        const normalizedProducts = catalogProducts.flatMap((parent) => {
+          const options = mapProductCards([parent]).filter(item => !isUpcoming(item.badges));
+          return options.map((option) => ({
+            ...option,
+            name: parent.name,
+            optionCount: options.length,
+          }));
+        });
 
         setProducts(normalizedProducts);
+        setCatalogError(null);
 
         const productPrices = normalizedProducts
-          .map((product) => product.price)
+          .flatMap((product) =>
+            product.variants.map((variant) => Number(variant.price)),
+          )
           .filter((price) => Number.isFinite(price) && price >= 0);
 
         const highestProductPrice =
@@ -294,7 +222,10 @@ const CategoriesContent = () => {
 
         setMaxPrice(highestProductPrice);
       } catch (error) {
-        console.error("Categories/Product fetch error:", error);
+        setProducts([]);
+        setCatalogError(
+          "Unable to load the product catalogue. Please try again.",
+        );
 
         if (axios.isAxiosError(error)) {
           toast.error(
@@ -309,11 +240,13 @@ const CategoriesContent = () => {
     };
 
     fetchData();
-  }, []);
+  }, [catalogRetry]);
 
   const priceLimit = useMemo(() => {
     const prices = products
-      .map((product) => product.price)
+      .flatMap((product) =>
+        product.variants.map((variant) => Number(variant.price)),
+      )
       .filter((price) => Number.isFinite(price) && price >= 0);
 
     if (prices.length === 0) {
@@ -332,27 +265,20 @@ const CategoriesContent = () => {
       change whenever another filter is selected.
      */
 
-    products.forEach((product) => {
-      if (product.categoryId) {
-        counts[product.categoryId] = (counts[product.categoryId] ?? 0) + 1;
-      }
-    });
+    const counted = new Set<string>();
+    for (const product of products) {
+      if (counted.has(product.productId)) continue;
+      counted.add(product.productId);
+      counts[product.categoryId] = (counts[product.categoryId] ?? 0) + 1;
+    }
 
     return counts;
   }, [products]);
 
   const filteredProducts = useMemo(() => {
-    let result = [...products];
-
-    if (search.trim()) {
-      const searchValue = search.toLowerCase().trim();
-
-      result = result.filter(
-        (product) =>
-          product.name.toLowerCase().includes(searchValue) ||
-          product.description.toLowerCase().includes(searchValue),
-      );
-    }
+    let result = collection
+      ? collectionProducts(products, collection.key)
+      : [...products];
 
     /*
       CATEGORY FILTER
@@ -372,21 +298,35 @@ const CategoriesContent = () => {
       );
     }
 
-    result = result.filter(
-      (product) => product.price >= minPrice && product.price <= maxPrice,
+    result = result.filter((product) =>
+      product.variants.some((variant) => {
+        const price = Number(variant.price);
+        return price >= minPrice && price <= maxPrice;
+      }),
     );
 
     switch (sortBy) {
       case "price-high":
-        result.sort((a, b) => b.price - a.price);
+        result.sort(
+          (a, b) =>
+            Math.max(...b.variants.map((variant) => Number(variant.price))) -
+            Math.max(...a.variants.map((variant) => Number(variant.price))),
+        );
         break;
 
       case "price-low":
-        result.sort((a, b) => a.price - b.price);
+        result.sort(
+          (a, b) =>
+            Math.min(...a.variants.map((variant) => Number(variant.price))) -
+            Math.min(...b.variants.map((variant) => Number(variant.price))),
+        );
         break;
 
       case "new":
-        result.reverse();
+        if (collection?.key === "new") break;
+        result.sort(
+          (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+        );
         break;
 
       case "best-sellers":
@@ -395,19 +335,52 @@ const CategoriesContent = () => {
         break;
     }
 
-    return result;
-  }, [products, search, selectedCategories, minPrice, maxPrice, sortBy]);
+    // Preserve the matching options' sort order, then paginate distinct parents.
+    const parents = new Map<string, ProductCard>();
+    for (const option of result) {
+      const previous = parents.get(option.productId);
+      if (!previous || (!previous.isAvailable && option.isAvailable)) {
+        parents.set(option.productId, option);
+      }
+    }
+    return Array.from(parents.values());
+  }, [collection, products, selectedCategories, minPrice, maxPrice, sortBy]);
 
-  // Pagination
+  const heading =
+    selectedCategories.length > 1
+      ? "Selected Categories"
+      : (categories.find((category) => category.id === selectedCategories[0])
+          ?.name ??
+        collection?.title ??
+        "All Categories");
+
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 8;
+  const [pageSize, setPageSize] = useState(4);
+  const measureGrid = useCallback(
+    (grid: HTMLDivElement | null) => {
+      if (!grid) return;
+      // auto-fill retains the empty columns on a partially filled last page.
+      const observer = new ResizeObserver(() => {
+        const columns =
+          getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+        const size = columns * 2;
+        if (size !== pageSize) {
+          setPageSize(size);
+          setCurrentPage(1);
+        }
+      });
+      observer.observe(grid);
+      return () => observer.disconnect();
+    },
+    [pageSize],
+  );
 
   const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
 
   const paginatedProducts = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredProducts.slice(start, start + pageSize);
-  }, [filteredProducts, currentPage]);
+  }, [filteredProducts, currentPage, pageSize]);
 
   const getPageNumbers = () => {
     const pages: number[] = [];
@@ -436,6 +409,7 @@ const CategoriesContent = () => {
   };
 
   const toggleCategory = (categoryId: string) => {
+    setCurrentPage(1);
     setSelectedCategories((current) => {
       if (current.includes(categoryId)) {
         return current.filter((id) => id !== categoryId);
@@ -445,6 +419,7 @@ const CategoriesContent = () => {
   };
 
   const clearFilters = () => {
+    setCurrentPage(1);
     setSelectedCategories([]);
     setMinPrice(0);
     setMaxPrice(priceLimit);
@@ -456,7 +431,12 @@ const CategoriesContent = () => {
     mode: "add" | "set" = "set",
   ) => {
     if (!product.variantId) {
-      toast.error("This product is currently unavailable.");
+      toast.error("Please choose another package.");
+      return;
+    }
+
+    if (nextQuantity > product.stock) {
+      toast.error("Please try a smaller quantity.");
       return;
     }
 
@@ -509,99 +489,92 @@ const CategoriesContent = () => {
         toast.success(`${product.name} quantity updated.`);
       }
     } catch (error) {
-      console.error("Update cart quantity error:", error);
-
-      if (axios.isAxiosError(error)) {
-        if (error.response?.status === 401) {
-          redirectToLogin(router, action);
-          return;
-        }
-
-        toast.error(
-          error.response?.data?.message ?? "Unable to update cart quantity.",
-        );
-      } else {
-        toast.error("Unable to update cart quantity.");
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        redirectToLogin(router, action);
+        return;
       }
+      toast.error("Unable to update cart quantity.");
     } finally {
       setAddingCartId(null);
     }
   };
 
   const handleAddToCart = async (product: ProductCard) => {
-    if (!product.variantId) {
-      toast.error("This product is currently unavailable.");
+    if (!product.variantId || !product.isAvailable) {
+      toast.error("Please choose another package.");
       return;
     }
 
     const currentQuantity = cartQuantities[product.variantId] ?? 0;
-    await updateCartQuantity(
-      product,
-      currentQuantity + 1,
-      "add",
-    );
+    await updateCartQuantity(product, currentQuantity + 1, "add");
   };
 
   const handleAddToWishlist = async (product: ProductCard) => {
-    if (!product.variantId) {
-      toast.error("This product is currently unavailable.");
-      return;
-    }
 
     if (addingWishlistId === product.id) {
       return;
     }
 
-    if (wishlistIds.includes(product.variantId)) {
-      return;
-    }
+    const subProductId = product.subProductId;
+    const savedId = wishlistIds[subProductId];
 
     const action = {
       kind: "wishlist" as const,
-      productVariantId: product.variantId,
+      subProductId,
       returnTo: currentReturnPath(),
     };
 
-    if (!(await requireAuthentication(router, action))) {
+    if (
+      savedId
+        ? !(await requireAuthentication(router, {
+            kind: "navigate",
+            returnTo: "/wishlist",
+          }))
+        : !(await requireAuthentication(router, action))
+    )
       return;
-    }
 
     try {
       setAddingWishlistId(product.id);
-
-      await axios.post(
-        `${API_URL}/wishlist`,
-        {
-          productVariantId: product.variantId,
-        },
-        {
+      if (savedId) {
+        await axios.delete(`${API_URL}/wishlist/${savedId}`, {
           withCredentials: true,
-        },
-      );
-
-      setWishlistIds((current) => {
-        if (current.includes(product.variantId as string)) {
-          return current;
-        }
-
-        return [...current, product.variantId as string];
-      });
-
-      toast.success(`${product.name} added to wishlist.`);
+        });
+        setWishlistIds((current) => {
+          const next = { ...current };
+          delete next[subProductId];
+          return next;
+        });
+        window.dispatchEvent(new Event("wishlistRemoved"));
+        toast.success(`${product.name} removed from wishlist.`);
+      } else {
+        const response = await axios.post(
+          `${API_URL}/wishlist`,
+          { subProductId },
+          { withCredentials: true },
+        );
+        setWishlistIds((current) => ({
+          ...current,
+          [subProductId]: response.data.data.id,
+        }));
+        window.dispatchEvent(new Event("wishlistAdded"));
+        toast.success(`${product.name} added to wishlist.`);
+      }
     } catch (error) {
-      console.error("Add to wishlist error:", error);
-
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) {
-          redirectToLogin(router, action);
+          redirectToLogin(
+            router,
+            savedId ? { kind: "navigate", returnTo: "/wishlist" } : action,
+          );
           return;
         }
 
         toast.error(
-          error.response?.data?.message ?? "Unable to add product to wishlist.",
+          error.response?.data?.message ?? "Unable to update wishlist.",
         );
       } else {
-        toast.error("Unable to add product to wishlist.");
+        toast.error("Unable to update wishlist.");
       }
     } finally {
       setAddingWishlistId(null);
@@ -610,19 +583,17 @@ const CategoriesContent = () => {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#f7f9f4]">
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <main className="shop-page">
+        <div className="shop-wrap">
           <div>
-            <Skeleton className="h-12 rounded-xl" />
-
-            <div className="mt-8 grid gap-6 lg:grid-cols-4">
+            <div className="grid gap-6 lg:grid-cols-4">
               <Skeleton className="hidden h-[620px] rounded-2xl lg:block" />
 
-              <div className="grid gap-5 sm:grid-cols-2 lg:col-span-3 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid gap-5 grid-cols-2 sm:grid-cols-3 lg:col-span-3 xl:grid-cols-4 2xl:grid-cols-5">
                 {Array.from({ length: 8 }).map((_, index) => (
                   <div
                     key={index}
-                    className="rounded-2xl border border-[#e1e7dd] bg-white p-3"
+                    className="rounded-2xl border border-brand-border bg-white p-3"
                   >
                     <Skeleton className="aspect-square rounded-xl" />
 
@@ -641,49 +612,9 @@ const CategoriesContent = () => {
     );
   }
   return (
-    <main className="min-h-screen bg-[#f7f9f4]">
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        {/* SEARCH */}
-
-        <div className="flex gap-3">
-          <div className="relative flex-1">
-            <FiSearch
-              size={19}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[#657267]"
-            />
-
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search for something..."
-              className="h-11 w-full  pl-11 pr-4 text-sm transition-all "
-            />
-          </div>
-
-          {/* <Button
-            
-            onClick={() => {
-              setSearch(search);
-            }}
-            className="flex h-11 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white transition-all hover:bg-primary-hover"
-          >
-            <FiSearch size={17} />
-
-            <span className="hidden sm:block">Search</span>
-          </Button> */}
-        </div>
-
-        {/* MOBILE FILTER BUTTON */}
-
-        <Button
-          onClick={() => setShowMobileFilters(true)}
-          className="mt-5 flex h-11 w-full items-center justify-center gap-2  text-sm font-semibold  lg:hidden"
-        >
-          <FiSliders size={17} />
-          Filters
-        </Button>
-
-        <div className="mt-6 grid gap-7 lg:grid-cols-[265px_1fr]">
+    <main className="shop-page">
+      <div className="shop-wrap w-[min(148rem,100%_-_2_*_clamp(1rem,3.25vw,6rem))]">
+        <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]">
           {/* DESKTOP SIDEBAR */}
 
           <aside className="hidden lg:block">
@@ -702,80 +633,107 @@ const CategoriesContent = () => {
               setMinPrice={setMinPrice}
               setMaxPrice={setMaxPrice}
               clearFilters={clearFilters}
+              setCurrentPage={setCurrentPage}
             />
           </aside>
 
-          {/* 
-              PRODUCTS
-           */}
-
-          <section>
-            {/* Heading */}
-
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <section className="min-w-0">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
               <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold tracking-tight text-[#101610] sm:text-3xl">
-                    All Categories
-                  </h1>
-
-                  <FaLeaf className="text-primary" size={18} />
-                </div>
-
+                <h1 className="shop-title">{heading}</h1>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Discover healthy products tailored to your goals.
+                  {selectedCategories.length
+                    ? "Explore products in your selection."
+                    : "Discover healthy products tailored to your goals."}
                 </p>
               </div>
-
-              <div className="flex items-center justify-between gap-3 sm:justify-end">
-                <p className="text-xs font-medium text-[#657267] sm:text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3 xl:justify-end">
+                <p
+                  aria-live="polite"
+                  className="text-base font-medium text-brand-charcoal"
+                >
                   Showing{" "}
-                  <span className="font-bold text-[#173b1b]">
+                  <strong className="tabular-nums">
                     {filteredProducts.length}
-                  </span>{" "}
-                  Products
+                  </strong>{" "}
+                  {filteredProducts.length === 1 ? "product" : "products"}
                 </p>
-
-                {/* Sort */}
-
-                <div className="flex items-center gap-2">
-                  <span className="hidden text-xs text-[#657267] sm:block">
-                    Sort By:
+                <Button
+                  variant="outline"
+                  onClick={() => setShowMobileFilters(true)}
+                  className="h-11 rounded-xl bg-white lg:hidden"
+                >
+                  <FiSliders size={17} /> Filters
+                </Button>
+                <div className="flex w-full items-center gap-3 sm:w-auto">
+                  <span className="shrink-0 text-base font-semibold text-brand-charcoal">
+                    Sort by
                   </span>
-
-                  <div className="relative">
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value)}
-                      className="h-10 min-w-[145px] appearance-none rounded-xl border border-[#dfe6da] bg-white px-3 pr-9 text-xs font-medium outline-none focus:border-primary"
+                  <Select
+                    value={sortBy}
+                    onValueChange={(value) => {
+                      setCurrentPage(1);
+                      setSortBy(value);
+                    }}
+                  >
+                    <SelectTrigger
+                      aria-label="Sort products"
+                      className="w-full rounded-xl border-brand-border bg-white px-4 font-medium text-brand-charcoal shadow-sm data-[size=default]:h-11 sm:w-56"
                     >
-                      <option value="best-sellers">Best Sellers</option>
-
-                      <option value="price-high">Price: High to Low</option>
-
-                      <option value="price-low">Price: Low to High</option>
-
-                      <option value="new">New Arrivals</option>
-                    </select>
-
-                    <FiChevronDown
-                      size={15}
-                      className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
-                    />
-                  </div>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent
+                      position="popper"
+                      sideOffset={6}
+                      className="w-[var(--radix-select-trigger-width)] rounded-xl border border-brand-border bg-white p-1 text-brand-charcoal"
+                    >
+                      {[
+                        ["best-sellers", "Best Sellers"],
+                        ["price-high", "Price: High to Low"],
+                        ["price-low", "Price: Low to High"],
+                        ["new", "New Arrivals"],
+                      ].map(([value, label]) => (
+                        <SelectItem
+                          key={value}
+                          value={value}
+                          className="min-h-11 cursor-pointer rounded-lg pl-3"
+                        >
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
             </div>
 
             {/* Products */}
 
-            {filteredProducts.length === 0 ? (
-              <div className="mt-8 rounded-2xl border border-[#dfe6da] bg-white px-6 py-16 text-center">
-                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#edf4e9]">
+            {catalogError ? (
+              <div
+                className="mt-8 rounded-2xl border border-dashed border-brand-border bg-white px-6 py-12 text-center"
+                role="alert"
+              >
+                <h3 className="text-lg font-bold text-brand-charcoal">
+                  Products could not be loaded
+                </h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {catalogError}
+                </p>
+                <Button
+                  className="mt-5"
+                  onClick={() => setCatalogRetry((current) => current + 1)}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : filteredProducts.length === 0 ? (
+              <div className="mt-8 rounded-2xl border border-brand-border bg-white px-6 py-16 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-accent">
                   <FiSearch size={23} className="text-primary" />
                 </div>
 
-                <h3 className="mt-4 text-lg font-bold text-[#173b1b]">
+                <h3 className="mt-4 text-lg font-bold text-brand-charcoal">
                   No products found
                 </h3>
 
@@ -784,26 +742,25 @@ const CategoriesContent = () => {
                 </p>
 
                 <Button
-                  onClick={() => {
-                    setSearch("");
-                    clearFilters();
-                  }}
+                  onClick={clearFilters}
                   className="mt-5  px-5 py-2.5 text-sm font-semibold text-white"
                 >
                   Clear Filters
                 </Button>
               </div>
             ) : (
-              <div className="mt-7 grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div
+                ref={measureGrid}
+                className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-[repeat(auto-fill,minmax(12.75rem,1fr))]"
+              >
                 {paginatedProducts.map((product) => (
                   <ProductCardView
-                    key={product.id}
+                    key={product.productId}
                     product={product}
                     adding={addingCartId === product.id}
                     wishlistAdding={addingWishlistId === product.id}
                     wishlisted={
-                      !!product.variantId &&
-                      wishlistIds.includes(product.variantId)
+                      Boolean(wishlistIds[product.subProductId])
                     }
                     quantity={
                       product.variantId
@@ -822,17 +779,17 @@ const CategoriesContent = () => {
           </section>
         </div>
 
-        {/* 
-          FEATURE STRIP
-         */}
         {/* pagination */}
         {totalPages > 1 && (
           <div className="mt-6 flex items-center justify-center">
             <Pagination>
-              <PaginationContent>
+              <PaginationContent className="flex-wrap justify-center gap-1 sm:gap-2">
                 <PaginationItem>
                   <PaginationPrevious
                     href="#"
+                    aria-disabled={currentPage === 1}
+                    tabIndex={currentPage === 1 ? -1 : 0}
+                    className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
                     onClick={(event) => {
                       event.preventDefault();
                       setCurrentPage((p) => Math.max(1, p - 1));
@@ -877,6 +834,9 @@ const CategoriesContent = () => {
                 <PaginationItem>
                   <PaginationNext
                     href="#"
+                    aria-disabled={currentPage === totalPages}
+                    tabIndex={currentPage === totalPages ? -1 : 0}
+                    className="aria-disabled:pointer-events-none aria-disabled:opacity-40"
                     onClick={(event) => {
                       event.preventDefault();
                       setCurrentPage((p) => Math.min(totalPages, p + 1));
@@ -887,63 +847,46 @@ const CategoriesContent = () => {
             </Pagination>
           </div>
         )}
-
-        <div className="lg:block hidden">
-          <FeatureStrip />
-        </div>
       </div>
 
-      {/* 
+      {/*
           MOBILE FILTER DRAWER
        */}
 
-      {showMobileFilters && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            className="absolute inset-0 bg-black/30 backdrop-blur-[2px]"
-            onClick={() => setShowMobileFilters(false)}
+      <Sheet open={showMobileFilters} onOpenChange={setShowMobileFilters}>
+        <SheetContent
+          side="bottom"
+          aria-describedby={undefined}
+          className="max-h-[90dvh] overflow-auto rounded-t-2xl bg-brand-cream p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        >
+          <SheetTitle>Filters</SheetTitle>
+          <FilterSidebar
+            categories={categories}
+            categoryCounts={categoryCounts}
+            selectedCategories={selectedCategories}
+            toggleCategory={toggleCategory}
+            showProductFilter={showProductFilter}
+            setShowProductFilter={setShowProductFilter}
+            showPriceFilter={showPriceFilter}
+            setShowPriceFilter={setShowPriceFilter}
+            minPrice={minPrice}
+            maxPrice={maxPrice}
+            priceLimit={priceLimit}
+            setMinPrice={setMinPrice}
+            setMaxPrice={setMaxPrice}
+            clearFilters={clearFilters}
+            setCurrentPage={setCurrentPage}
           />
 
-          <div className="absolute bottom-0 left-0 right-0 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-[#f7f9f4] p-5 shadow-2xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#173b1b]">Filters</h2>
-
-              <Button
-                onClick={() => setShowMobileFilters(false)}
-                variant="outline"
-                className="flex h-9 w-9 items-center justify-center rounded-full "
-              >
-                <FiX size={18} />
-              </Button>
-            </div>
-
-            <FilterSidebar
-              categories={categories}
-              categoryCounts={categoryCounts}
-              selectedCategories={selectedCategories}
-              toggleCategory={toggleCategory}
-              showProductFilter={showProductFilter}
-              setShowProductFilter={setShowProductFilter}
-              showPriceFilter={showPriceFilter}
-              setShowPriceFilter={setShowPriceFilter}
-              minPrice={minPrice}
-              maxPrice={maxPrice}
-              priceLimit={priceLimit}
-              setMinPrice={setMinPrice}
-              setMaxPrice={setMaxPrice}
-              clearFilters={clearFilters}
-            />
-
-            <Button
-              onClick={() => setShowMobileFilters(false)}
-              variant="primary"
-              className="mt-5 h-12 w-full  text-sm font-semibold "
-            >
-              Apply Filters
-            </Button>
-          </div>
-        </div>
-      )}
+          <Button
+            onClick={() => setShowMobileFilters(false)}
+            variant="gold"
+            className="mt-5 h-12 w-full  text-sm font-semibold "
+          >
+            Apply Filters
+          </Button>
+        </SheetContent>
+      </Sheet>
     </main>
   );
 };
@@ -970,6 +913,7 @@ interface FilterSidebarProps {
   priceLimit: number;
   setMinPrice: (value: number) => void;
   setMaxPrice: (value: number) => void;
+  setCurrentPage: (page: number) => void;
   clearFilters: () => void;
 }
 
@@ -987,18 +931,19 @@ const FilterSidebar = ({
   priceLimit,
   setMinPrice,
   setMaxPrice,
+  setCurrentPage,
   clearFilters,
 }: FilterSidebarProps) => {
   return (
-    <div className="rounded-2xl border border-[#dfe6da] bg-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.04)]">
+    <div className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm">
       {/* Header */}
 
-      <div className="flex items-center gap-3 border-b border-[#e5e9e1] pb-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf4e9]">
+      <div className="hidden items-center gap-3 border-b border-brand-border pb-4 lg:flex">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent">
           <FiSliders size={17} className="text-primary" />
         </div>
 
-        <h2 className="font-bold text-[#173b1b]">Filters</h2>
+        <h2 className="font-bold text-brand-charcoal">Filters</h2>
       </div>
 
       {/* Product Type */}
@@ -1006,7 +951,8 @@ const FilterSidebar = ({
       <div className="mt-5">
         <Button
           onClick={() => setShowProductFilter(!showProductFilter)}
-          variant="primary"
+          variant="ghost"
+          aria-expanded={showProductFilter}
           className="flex w-full items-center justify-between text-sm font-bold "
         >
           Product Type
@@ -1018,20 +964,19 @@ const FilterSidebar = ({
         </Button>
 
         {showProductFilter && (
-          <div className="mt-4 max-h-[260px] space-y-3 overflow-y-auto pr-1">
+          <div className="shop-enter mt-4 lg:max-h-72 lg:overflow-y-auto pr-1">
             {categories.map((category) => {
               const checked = selectedCategories.includes(category.id);
 
               return (
                 <label
                   key={category.id}
-                  className="flex cursor-pointer items-center gap-3 text-sm"
+                  className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={checked}
-                    onChange={() => toggleCategory(category.id)}
-                    className="h-4 w-4 rounded border-[#bfc9ba] accent-[#173b1b]"
+                    onCheckedChange={() => toggleCategory(category.id)}
+                    className="h-4 w-4 rounded border-brand-border"
                   />
 
                   <span className="flex-1">{category.name}</span>
@@ -1048,14 +993,15 @@ const FilterSidebar = ({
 
       {/* Divider */}
 
-      <div className="my-5 border-t border-[#e5e9e1]" />
+      <div className="my-5 border-t border-brand-border" />
 
       {/* Price */}
 
       <div>
         <Button
           onClick={() => setShowPriceFilter(!showPriceFilter)}
-          variant="primary"
+          variant="ghost"
+          aria-expanded={showPriceFilter}
           className="flex w-full items-center justify-between text-sm font-bold"
         >
           Price Range
@@ -1067,46 +1013,34 @@ const FilterSidebar = ({
         </Button>
 
         {showPriceFilter && (
-          <div className="mt-4">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <div className="shop-enter mt-4">
+            <div className="flex justify-between text-sm font-semibold tabular-nums text-brand-forest">
               <span>₹{minPrice}</span>
-
               <span>₹{maxPrice}</span>
             </div>
-
-            <div className="mt-4 space-y-3">
-              <input
-                type="range"
-                min={0}
-                max={priceLimit}
-                step={10}
-                value={Math.min(minPrice, priceLimit)}
-                onChange={(e) => {
-                  const value = Number(e.target.value);
-
-                  if (value <= maxPrice) {
-                    setMinPrice(value);
-                  }
-                }}
-                className="w-full accent-[#173b1b]"
-              />
-
-              <input
-                type="range"
-                min={0}
-                max={priceLimit}
-                step={10}
-                value={Math.min(maxPrice, priceLimit)}
-                onChange={(e) => {
-                  const value = Number(e.target.value);
-
-                  if (value >= minPrice) {
-                    setMaxPrice(value);
-                  }
-                }}
-                className="w-full accent-[#173b1b]"
-              />
-            </div>
+            <Slider.Root
+              className="relative mx-2 flex h-11 touch-none select-none items-center"
+              max={priceLimit}
+              step={10}
+              value={[minPrice, maxPrice]}
+              onValueChange={([min, max]) => {
+                setCurrentPage(1);
+                setMinPrice(min);
+                setMaxPrice(max);
+              }}
+            >
+              <Slider.Track className="relative h-1.5 grow rounded-full bg-brand-border">
+                <Slider.Range className="absolute h-full rounded-full bg-brand-forest" />
+              </Slider.Track>
+              {["Minimum price", "Maximum price"].map((label, index) => (
+                <Slider.Thumb
+                  key={label}
+                  aria-label={label}
+                  aria-valuetext={"₹" + (index ? maxPrice : minPrice)}
+                  className="relative block size-5 cursor-grab rounded-full border-2 border-brand-forest bg-white shadow-sm after:absolute after:-inset-3 active:cursor-grabbing"
+                />
+              ))}
+            </Slider.Root>
           </div>
         )}
       </div>
@@ -1123,8 +1057,8 @@ const FilterSidebar = ({
         </Button>
 
         {/* <Button
-          
-          className="h-10 w-full rounded-xl  lg:block hidden bg-primary text-sm font-semibold text-white transition-all hover:bg-primary-hover"
+
+          className="h-10 w-full rounded-xl  lg:block hidden bg-primary text-sm font-semibold text-white transition-all"
         >
           Apply Filters
         </Button> */}
@@ -1132,9 +1066,9 @@ const FilterSidebar = ({
 
       {/* Trust card */}
 
-      <div className="mt-5 rounded-xl bg-[#f7f9f4] p-4">
+      <div className="mt-5 rounded-xl bg-brand-cream p-4">
         <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e8f2e4]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent">
             <FaLeaf className="text-primary" size={19} />
           </div>
 
@@ -1174,41 +1108,23 @@ const ProductCardView = ({
   onAddToWishlist,
   onUpdateQuantity,
 }: ProductCardViewProps) => {
-  const router = useRouter();
+  const href = `/products/${product.productId}?subProductId=${product.subProductId}`;
   const discount =
     product.mrp > product.price
       ? Math.round(((product.mrp - product.price) / product.mrp) * 100)
       : 0;
 
   return (
-    <div
-      onClick={(e) => {
-        const target = e.target as HTMLElement;
-        if (
-          target.closest("a") ||
-          target.closest("button") ||
-          target.closest("input")
-        ) {
-          return;
-        }
-
-        try {
-          const categoryQuery = product.categoryId
-            ? `?categoryId=${product.categoryId}`
-            : "";
-
-          router.push(`/products/${product.id}${categoryQuery}`);
-        } catch {}
-      }}
-      className="group cursor-pointer overflow-hidden rounded-2xl border border-[#dfe6da] bg-white shadow-[0_5px_20px_rgba(23,59,27,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-[#cdd8c8] hover:shadow-[0_15px_35px_rgba(23,59,27,0.09)]"
-    >
+    <article className="group product-tile relative">
       {/* Image */}
 
-      <div className="relative aspect-square overflow-hidden bg-[#f6f0e7]">
+      <div className="relative aspect-square overflow-hidden bg-brand-cream">
         {/* Badge */}
 
         {product.badge && (
-          <span className="absolute left-2.5 top-2.5 z-10 rounded-md bg-primary px-2.5 py-1 text-[9px] font-bold uppercase tracking-wide text-white">
+          <span
+            className={`absolute left-2 top-2 z-10 max-w-[calc(100%-3.75rem)] rounded-lg border px-2.5 py-1.5 text-sm font-semibold leading-tight text-brand-forest ${/^best[ -]?seller$/i.test(product.badge) ? "border-brand-gold/50 bg-brand-cream" : "border-brand-forest/15 bg-white/95"}`}
+          >
             {String(product.badge).replace(/_/g, " ")}
           </span>
         )}
@@ -1216,41 +1132,42 @@ const ProductCardView = ({
         {/* Discount */}
 
         {discount > 0 && (
-          <span className="absolute bottom-2.5 left-2.5 z-10 rounded-md bg-white/95 px-2 py-1 text-[9px] font-bold text-primary shadow-sm">
+          <span className="absolute bottom-2.5 left-2.5 z-10 rounded-md border border-brand-gold/30 bg-brand-cream px-2 py-1 text-xs font-bold text-brand-forest">
             {discount}% OFF
           </span>
         )}
 
         {/* Wishlist */}
 
-        <Button
-          aria-label={wishlisted ? "Added to wishlist" : "Add to wishlist"}
+        <button
+          type="button"
+          aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
+          aria-pressed={wishlisted}
           onClick={onAddToWishlist}
-          disabled={wishlistAdding || wishlisted}
-          className={`absolute right-2.5 top-2.5 z-10 flex h-8 w-8 items-center justify-center rounded-full border shadow-sm transition-all hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-70 ${
-            wishlisted
-              ? "border-primary bg-[#edf4e9] text-primary"
-              : "border-[#dfe6da] bg-white/95 text-[#657267]"
-          }`}
+          disabled={wishlistAdding}
+          className="absolute right-1.5 top-1.5 z-10 grid size-11 place-items-center rounded-full border border-brand-forest/15 bg-white text-brand-forest shadow-sm motion-safe:transition disabled:cursor-wait"
         >
           <FiHeart
-            size={17}
+            size={21}
+            aria-hidden
             className={
               wishlisted
-                ? "fill-primary text-primary"
+                ? "fill-current"
                 : wishlistAdding
-                  ? "animate-pulse text-primary"
+                  ? "motion-safe:animate-pulse"
                   : ""
             }
           />
-        </Button>
+        </button>
 
         {/* Product Image */}
 
-        <img
+        <Image
+          unoptimized
+          fill
           src={product.image}
           alt={product.name}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500"
           onError={(e) => {
             const img = e.currentTarget;
 
@@ -1266,67 +1183,81 @@ const ProductCardView = ({
 
       {/* Content */}
 
-      <div className="p-3">
-        <h3 className="line-clamp-1 text-sm font-bold text-[#172017] sm:text-[15px]">
-          {product.name}
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
+        <h3 className="text-base font-bold leading-snug sm:text-lg">
+          <Link
+            className="line-clamp-2 after:absolute after:inset-0"
+            href={href}
+          >
+            {product.name}
+          </Link>
         </h3>
 
-        <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
+        <p className="mt-1 mb-auto min-h-10 line-clamp-2 text-sm leading-5 text-brand-charcoal/85">
           {product.description}
         </p>
 
         {/* Rating */}
 
-        <div className="mt-2 flex items-center gap-1">
-          <div className="flex text-[11px] text-[#e6aa21]">
-            {"★★★★★".split("").map((star, index) => (
-              <span key={index}>{star}</span>
-            ))}
-          </div>
-
-          <span className="text-[10px] text-muted-foreground">
-            ({product.reviewCount})
-          </span>
-        </div>
+        {product.reviewCount > 0 && product.rating > 0 && (
+          <p className="mt-2 text-sm font-medium">
+            <span aria-hidden className="text-brand-gold">★</span>{" "}
+            {product.rating.toFixed(1)} ({product.reviewCount})
+          </p>
+        )}
 
         {/* Price */}
 
-        <div className="mt-2 flex items-center gap-2">
-          <span className="text-base font-bold text-[#173b1b]">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2">
+          <span className="text-lg font-bold text-brand-charcoal">
             ₹{product.price}
           </span>
 
           {product.mrp > product.price && (
-            <span className="text-xs text-muted-foreground line-through">
+            <span className="text-sm text-brand-charcoal/75 line-through">
               ₹{product.mrp}
             </span>
           )}
         </div>
 
+        <p className="mt-1 text-sm font-medium leading-5 text-brand-charcoal/85">
+          {product.packageSizeLabel}
+        </p>
+
         {/* Buttons */}
 
-        <div className="mt-3 flex gap-2">
-          {quantity > 0 ? (
-            <div className="flex h-9 flex-1 items-center justify-between rounded-lg border border-[#dfe6da] bg-[#f7faf5] px-2">
+        <div className="relative mt-3 flex">
+          {product.optionCount > 1 || product.variants.length > 1 ? (
+            <Button
+              asChild
+              variant="gold"
+              className="h-11 w-full px-1 font-semibold"
+            >
+              <Link href={href}>Choose options</Link>
+            </Button>
+          ) : quantity > 0 ? (
+            <div className="flex h-11 flex-1 items-center justify-between rounded-xl bg-brand-cream">
               <button
                 type="button"
                 onClick={() => onUpdateQuantity(Math.max(0, quantity - 1))}
                 disabled={adding}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-lg font-semibold text-[#173b1b] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex size-11 items-center justify-center rounded-md text-lg font-semibold text-brand-charcoal transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label="Decrease quantity"
               >
                 −
               </button>
 
-              <span className="min-w-[32px] text-center text-sm font-bold text-[#173b1b]">
+              <span className="min-w-[32px] text-center text-sm font-bold text-brand-charcoal">
                 {quantity}
               </span>
 
               <button
                 type="button"
                 onClick={() => onUpdateQuantity(quantity + 1)}
-                disabled={adding}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-lg font-semibold text-[#173b1b] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={
+                  adding || !product.isAvailable || quantity >= product.stock
+                }
+                className="flex size-11 items-center justify-center rounded-md text-lg font-semibold text-brand-charcoal transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label="Increase quantity"
               >
                 +
@@ -1335,97 +1266,21 @@ const ProductCardView = ({
           ) : (
             <Button
               onClick={onAddToCart}
-              disabled={adding}
-              variant="primary"
-              className="flex h-9 flex-1 items-center justify-center gap-1.5 px-2 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+              disabled={adding || !product.isAvailable}
+              variant="gold"
+              className="h-11 w-full rounded-xl px-1 font-semibold"
             >
               {adding ? (
                 "Adding..."
               ) : (
                 <>
-                  <span>Add to Cart</span>
+                  <FiShoppingCart aria-hidden="true" /> Add to Cart
                 </>
               )}
             </Button>
           )}
-
-          {!quantity && (
-            <Button
-              onClick={onAddToCart}
-              disabled={adding}
-              aria-label="Add to cart"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#dfe6da] bg-white text-primary transition-all hover:border-primary hover:bg-[#edf4e9] disabled:opacity-60"
-            >
-              <FiShoppingCart size={17} />
-            </Button>
-          )}
         </div>
       </div>
-    </div>
-  );
-};
-
-/*
- FEATURE STRIP
-*/
-
-const FeatureStrip = () => {
-  const features = [
-    {
-      icon: FaLeaf,
-      title: "Natural Ingredients",
-      description: "Clean & Wholesome",
-    },
-    {
-      icon: FaFlask,
-      title: "No Preservatives",
-      description: "100% Pure & Safe",
-    },
-    {
-      icon: FaUsers,
-      title: "Goal-Based Nutrition",
-      description: "For Every Life Stage",
-    },
-    {
-      icon: FaMapMarkerAlt,
-      title: "Made in India",
-      description: "Delivered with Love",
-    },
-    {
-      icon: FaShieldAlt,
-      title: "Trusted by Thousands",
-      description: "Happy & Healthy Customers",
-    },
-  ];
-
-  return (
-    <section className="mt-8 overflow-hidden rounded-2xl border border-[#dfe6da] bg-white">
-      <div className="grid divide-y divide-[#dfe6da] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
-        {features.map((feature) => {
-          const Icon = feature.icon;
-
-          return (
-            <div
-              key={feature.title}
-              className="flex items-center gap-4 px-5 py-5"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#edf4e9]">
-                <Icon size={19} className="text-primary" />
-              </div>
-
-              <div>
-                <p className="text-xs font-bold text-[#173b1b]">
-                  {feature.title}
-                </p>
-
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {feature.description}
-                </p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </section>
+    </article>
   );
 };

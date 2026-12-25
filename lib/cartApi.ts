@@ -1,8 +1,14 @@
+import { formatPackageSize } from "./catalog";
 import axios from "axios";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
-type RawCartItem = any;
+type RawCartItem = {
+  id: string;
+  quantity: number;
+  product?: { id: string; name: string; imageUrls?: string[]; badges?: string[] };
+  variant?: import("./catalog").CatalogPackageVariant & { productId?: string };
+};
 
 export type CartItem = {
   id: string;
@@ -43,7 +49,7 @@ export async function getCartItems() {
       id: item?.id ?? "",
       productId: product?.id ?? variant?.productId ?? "",
       name: product?.name ?? "Product",
-      subtitle: variant?.name ?? "",
+      subtitle: variant ? formatPackageSize(variant) : "",
       price: Number(variant?.price ?? 0),
       quantity: Number(item?.quantity ?? 1),
       image: product?.imageUrls?.[0] ?? "/images/product-placeholder.png",

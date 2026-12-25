@@ -3,222 +3,185 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  FaFacebook,
-  FaInstagram,
-  FaWhatsapp,
-  FaArrowRight,
-} from "react-icons/fa";
-import { MdEmail, MdLocationOn, MdPhone } from "react-icons/md";
+import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
+import { Mail, MapPin, Phone } from "lucide-react";
+import { FaFacebook, FaInstagram, FaWhatsapp } from "react-icons/fa";
 
 const quickLinks = [
-  { name: "Home", href: "/" },
-  { name: "Shop", href: "/shop" },
-  { name: "Categories", href: "/categories" },
-  { name: "About Us", href: "/about-us" },
-  { name: "Blog", href: "/blog" },
-  { name: "Contact Us", href: "/contact-us" },
+  ["Home", "/home"],
+  ["Shop", "/categories"],
+  ["Categories", "/categories"],
+  ["New Arrivals", "/home#new"],
+  ["About Us", "/about-us"],
 ];
 
-const helpLinks = [
-  { name: "Shipping & Delivery", href: "/shipping-delivery" },
-  { name: "Returns & Refunds", href: "/returns-refunds" },
-  { name: "Terms & Conditions", href: "/terms-and-conditions" },
-  { name: "Privacy Policy", href: "/privacy-policy" },
-  { name: "FAQs", href: "/faqs" },
+const supportTopics = [
+  "Shipping & Delivery",
+  "Returns & Refunds",
+  "Terms & Conditions",
+  "Privacy Policy",
+  "FAQs",
 ];
 
-const Footer = () => {
+const socials = [
+  {
+    label: "Instagram",
+    Icon: FaInstagram,
+    href: process.env.NEXT_PUBLIC_INSTAGRAM_URL,
+  },
+  {
+    label: "Facebook",
+    Icon: FaFacebook,
+    href: process.env.NEXT_PUBLIC_FACEBOOK_URL,
+  },
+  {
+    label: "WhatsApp",
+    Icon: FaWhatsapp,
+    href: process.env.NEXT_PUBLIC_WHATSAPP_URL,
+  },
+];
+
+const socialIcon =
+  "grid size-11 place-items-center rounded-full border border-brand-forest/15 text-brand-forest transition-colors ";
+const heading =
+  "mb-3 flex items-center gap-2 text-sm font-bold tracking-wider text-brand-forest uppercase before:h-0.5 before:w-5 before:bg-brand-gold";
+const link =
+  "inline-flex min-h-11 items-center text-sm font-medium transition-colors lg:min-h-9";
+const contact =
+  "flex min-w-0 items-center gap-3 rounded-xl bg-white px-3 py-2.5 shadow-sm [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-brand-forest";
+const label = "block text-xs font-semibold text-brand-muted";
+
+export default function Footer() {
   const pathname = usePathname();
+  if (pathname !== "/home") return null;
 
-  if (pathname === "/auth/login") {
-    return null;
-  }
   return (
-    <footer className="mt-16 bg-[#f7f8f1] text-[#173b1b]">
-      {/* Main Footer */}
-      <div className="mx-auto max-w-7xl px-6 py-14 lg:px-8">
-        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1.2fr]">
-          {/* Brand Section */}
-          <div>
-            <Link href="/" className="inline-block">
-              <span className="relative block h-[60px] w-[190px]">
-                <Image
-                  src="/images/logo.png"
-                  alt="ProteinBay"
-                  fill
-                  sizes="190px"
-                  className="object-contain"
-                />
-              </span>
-            </Link>
-
-            <p className="mt-6 max-w-sm text-[15px] leading-7 text-[#66736a]">
-              Healthy snacking made simple, delicious and accessible for every
-              health goal. Crafted with natural ingredients to fuel your
-              everyday strength.
-            </p>
-
-            {/* Social Icons */}
-            <div className="mt-7 flex items-center gap-3">
-              <a
-                href="#"
-                aria-label="Instagram"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#dce4d8] bg-white text-[#173b1b] shadow-sm transition-all duration-300 hover:-translate-y-1 hover:bg-[#173b1b] hover:text-white"
-              >
-                <FaInstagram size={18} />
-              </a>
-
-              <a
-                href="#"
-                aria-label="Facebook"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#dce4d8] bg-white text-[#173b1b] shadow-sm transition-all duration-300 hover:-translate-y-1 hover:bg-[#173b1b] hover:text-white"
-              >
-                <FaFacebook size={17} />
-              </a>
-
-              <a
-                href="#"
-                aria-label="WhatsApp"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-[#dce4d8] bg-white text-[#173b1b] shadow-sm transition-all duration-300 hover:-translate-y-1 hover:bg-[#173b1b] hover:text-white"
-              >
-                <FaWhatsapp size={18} />
-              </a>
+    <footer className="mt-auto border-t border-brand-border bg-brand-cream text-brand-charcoal [overflow-wrap:anywhere] ">
+      <div className="shop-wrap grid gap-7 py-8 md:grid-cols-2 md:gap-9 lg:grid-cols-[1.25fr_0.8fr_1fr_1.2fr] lg:gap-6 lg:py-12 xl:gap-12">
+        <div>
+          <Link
+            href="/home"
+            className="inline-block"
+            aria-label="Protein Bay home"
+          >
+            <Image
+              src="/images/protein-bay-logo.jpeg"
+              alt="Protein Bay"
+              width={152}
+              height={58}
+              className="mix-blend-multiply"
+            />
+          </Link>
+          <p className="mt-3 max-w-xs text-sm leading-6">
+            Everyday snacks made with natural ingredients, millets and seeds.
+          </p>
+          <TooltipProvider delayDuration={200}>
+            <div className="mt-4 flex gap-3">
+              {socials.map(({ label, Icon, href }) =>
+                href?.startsWith("https://") ? (
+                  <a
+                    key={label}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={label}
+                    className={socialIcon}
+                  >
+                    <Icon size={19} aria-hidden />
+                  </a>
+                ) : (
+                  <Tooltip key={label} label={label + " link unavailable"}>
+                    <button
+                      type="button"
+                      aria-disabled="true"
+                      aria-label={label + " (unavailable)"}
+                      className={socialIcon}
+                    >
+                      <Icon size={19} aria-hidden />
+                    </button>
+                  </Tooltip>
+                ),
+              )}
             </div>
-          </div>
-
-          {/* Quick Links */}
-          <div>
-            <h3 className="mb-6 text-sm font-bold uppercase tracking-[0.15em] text-[#173b1b]">
-              Quick Links
-            </h3>
-
-            <div className="space-y-4">
-              {quickLinks.map((item) => (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className="group flex items-center text-[15px] text-[#66736a] transition-colors duration-200 hover:text-[#173b1b]"
-                >
-                  <span className="mr-2 h-px w-0 bg-[#173b1b] transition-all duration-200 group-hover:w-3" />
-                  {item.name}
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          {/* Help */}
-          <div>
-            <h3 className="mb-6 text-sm font-bold uppercase tracking-[0.15em] text-[#173b1b]">
-              Help & Support
-            </h3>
-
-            <div className="space-y-4">
-              {helpLinks.map((item) => (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className="group flex items-center text-[15px] text-[#66736a] transition-colors duration-200 hover:text-[#173b1b]"
-                >
-                  <span className="mr-2 h-px w-0 bg-[#173b1b] transition-all duration-200 group-hover:w-3" />
-                  {item.name}
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          {/* Contact */}
-          <div>
-            <h3 className="mb-6 text-sm font-bold uppercase tracking-[0.15em] text-[#173b1b]">
-              Get in Touch
-            </h3>
-
-            <div className="space-y-4">
-              {/* Phone */}
-              <a
-                href="tel:+91xxxxxxxxxx"
-                className="group flex items-center gap-4 rounded-xl border border-[#e1e7dd] bg-white px-4 py-3 transition-all duration-300 hover:border-[#173b1b] hover:shadow-sm"
-              >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#edf4e9] text-[#173b1b]">
-                  <MdPhone size={18} />
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-[#89958b]">
-                    Call Us
-                  </p>
-                  <p className="mt-0.5 text-sm font-medium text-[#34453a]">
-                    +91 xxxxxxxxx
-                  </p>
-                </div>
-              </a>
-
-              {/* Email */}
-              <a
-                href="mailto:contact@proteinbay.in"
-                className="group flex items-center gap-4 rounded-xl border border-[#e1e7dd] bg-white px-4 py-3 transition-all duration-300 hover:border-[#173b1b] hover:shadow-sm"
-              >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#edf4e9] text-[#173b1b]">
-                  <MdEmail size={18} />
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-[#89958b]">
-                    Email Us
-                  </p>
-                  <p className="mt-0.5 text-sm font-medium text-[#34453a]">
-                    contact@proteinbay.in
-                  </p>
-                </div>
-              </a>
-
-              {/* Location */}
-              <div className="flex items-center gap-4 rounded-xl border border-[#e1e7dd] bg-white px-4 py-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#edf4e9] text-[#173b1b]">
-                  <MdLocationOn size={19} />
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-[#89958b]">
-                    Location
-                  </p>
-
-                  <p className="mt-0.5 text-sm font-medium leading-5 text-[#34453a]">
-                    Bengaluru, Karnataka
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+          </TooltipProvider>
         </div>
+        <nav aria-label="Quick links">
+          <h2 className={heading}>Quick Links</h2>
+          <ul className="grid grid-cols-2 gap-x-3 md:grid-cols-1">
+            {quickLinks.map(([title, href]) => (
+              <li key={title}>
+                <Link href={href} className={link}>
+                  {title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <section>
+          <h2 className={heading}>Help &amp; Support</h2>
+          <ul className="grid gap-2 text-sm leading-6 lg:gap-3">
+            {supportTopics.map((topic) => (
+              <li key={topic}>{topic}</li>
+            ))}
+          </ul>
+          <Link href="/contact-us" className={link}>
+            Contact Support
+          </Link>
+        </section>
+        <section className="min-w-0">
+          <h2 className={heading}>Get in Touch</h2>
+          <address className="grid gap-2 text-sm font-medium not-italic">
+            <a
+              href="tel:+919700062503"
+              className={contact + " transition-colors "}
+            >
+              <Phone aria-hidden />
+              <span>
+                <span className={label}>Mobile</span>+91 9700062503
+              </span>
+            </a>
+            <a
+              href="mailto:konetikrishna01@gmail.com"
+              className={contact + " transition-colors "}
+            >
+              <Mail aria-hidden />
+              <span className="min-w-0">
+                <span className={label}>Email</span>konetikrishna01@gmail.com
+              </span>
+            </a>
+            <div className={contact}>
+              <MapPin aria-hidden />
+              <span>
+                <span className={label}>Location</span>Bengaluru, Karnataka
+              </span>
+            </div>
+          </address>
+        </section>
       </div>
-
-      {/* Premium Bottom Section */}
-      <div className="border-t border-[#dfe6da] bg-primary">
-        <div className="mx-auto max-w-7xl px-6 lg:px-8">
-          <div className="flex flex-col items-center gap-1 py-5 text-sm">
-            {/* Powered By */}
-            <p className="text-center text-[#c9d6c8]">
-              Powered by{" "}
-              <a
-                href="https://konetrixsolutions.in"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-white transition-colors hover:text-[#c9d89e]"
-              >
-                Konetrix Solutions
-              </a>
-            </p>
-
-            {/* Copyright */}
-            <p className="text-center text-[#9fb2a0]">
-              © {new Date().getFullYear()} ProteinBay. All rights reserved.
-            </p>
-          </div>
+      <div
+        className={
+          pathname === "/home"
+            ? "bg-brand-forest pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0"
+            : "bg-brand-forest"
+        }
+      >
+        <div className="shop-wrap flex flex-col items-center justify-between gap-1 py-4 text-center text-sm text-white/90 sm:flex-row">
+          <p>
+            &copy; {new Date().getFullYear()} Protein Bay. All rights reserved.
+          </p>
+          <p>
+            Powered by{" "}
+            <a
+              href="https://konetrixsolutions.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium transition-colors"
+            >
+              Konetrix Solutions
+            </a>
+          </p>
         </div>
       </div>
     </footer>
   );
-};
-
-export default Footer;
+}

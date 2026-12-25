@@ -1,11 +1,16 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  turbopack: {
+    root: process.cwd(),
+  },
   images: {
     remotePatterns: [
+      { protocol: "https", hostname: "cdn-dev.proteinbay.in", pathname: "/categories/**" },
       {
         protocol: "https",
-        hostname: "test.com",
+        hostname: "cdn-dev.proteinbay.in",
+        pathname: "/products/**",
       },
     ],
   },

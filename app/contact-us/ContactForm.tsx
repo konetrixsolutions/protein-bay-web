@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { MdOutlineEmail } from "react-icons/md";
@@ -27,14 +27,11 @@ const inquiryOptions = [
 ];
 
 const ContactForm = () => {
-  const [messageLength, setMessageLength] = useState(0);
-
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     formState: { errors, isSubmitting },
-    reset,
   } = useForm<ContactFormData>({
     resolver: zodResolver(contactSchema),
     mode: "onBlur",
@@ -47,35 +44,23 @@ const ContactForm = () => {
     },
   });
 
-  const inquiryType = watch("inquiryType");
+  const inquiryType = useWatch({ control, name: "inquiryType" });
+  const messageLength = useWatch({ control, name: "message" })?.length ?? 0;
 
-  const onSubmit = async (data: ContactFormData) => {
-    try {
-      console.log(data);
-
-      // API call
-      // await contactUs(data);
-
-      alert("Message sent successfully!");
-
-      reset();
-      setMessageLength(0);
-    } catch (error) {
-      console.error(error);
-      alert("Something went wrong.");
-    }
-  };
+  // No delivery endpoint is connected. Keep the draft and never log the form.
+  const [unavailable, setUnavailable] = useState(false);
+  const onSubmit = () => setUnavailable(true);
 
   return (
-    <div className="rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_10px_35px_rgba(23,59,27,0.06)] sm:p-7">
+    <div className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-7">
       {/* HEADER */}
 
       <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#3f7d3f]">
+        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand-forest">
           Get Support
         </p>
 
-        <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#173b1b]">
+        <h2 className="mt-1 text-2xl font-bold tracking-tight text-brand-charcoal">
           Send us a Message
         </h2>
 
@@ -91,23 +76,28 @@ const ContactForm = () => {
         {/* NAME */}
 
         <div>
-          <label className="mb-2 block text-xs font-semibold text-[#35453a]">
+          <label
+            htmlFor="contact-fullName"
+            className="mb-2 block text-sm font-semibold text-brand-charcoal"
+          >
             Full Name <span className="text-red-500">*</span>
           </label>
 
           <div className="relative">
             <FaRegUser
               size={15}
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8b968d]"
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-muted"
             />
 
             <Input
+              id="contact-fullName"
+              aria-invalid={!!errors.fullName}
               {...register("fullName")}
               placeholder="Enter your full name"
-              className={`h-12 rounded-xl border-[#dfe7da] bg-[#fbfcfa] pl-11 text-sm shadow-none transition-all placeholder:text-[#a2aba4] focus:bg-white focus:ring-4 focus:ring-[#edf4e9] ${
+              className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-muted ${
                 errors.fullName
-                  ? "border-red-400 focus:border-red-400 focus:ring-red-50"
-                  : "focus:border-[#6b9566]"
+                  ? "border-red-400 "
+                  : ""
               }`}
             />
           </div>
@@ -125,24 +115,29 @@ const ContactForm = () => {
           {/* Email */}
 
           <div>
-            <label className="mb-2 block text-xs font-semibold text-[#35453a]">
+            <label
+              htmlFor="contact-email"
+              className="mb-2 block text-sm font-semibold text-brand-charcoal"
+            >
               Email <span className="text-red-500">*</span>
             </label>
 
             <div className="relative">
               <MdOutlineEmail
                 size={18}
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8b968d]"
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-muted"
               />
 
               <Input
+                id="contact-email"
+                aria-invalid={!!errors.email}
                 {...register("email")}
                 type="email"
                 placeholder="Enter your email"
-                className={`h-12 rounded-xl border-[#dfe7da] bg-[#fbfcfa] pl-11 text-sm shadow-none transition-all placeholder:text-[#a2aba4] focus:bg-white focus:ring-4 focus:ring-[#edf4e9] ${
+                className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-muted ${
                   errors.email
-                    ? "border-red-400 focus:border-red-400 focus:ring-red-50"
-                    : "focus:border-[#6b9566]"
+                    ? "border-red-400 "
+                    : ""
                 }`}
               />
             </div>
@@ -157,23 +152,28 @@ const ContactForm = () => {
           {/* Phone */}
 
           <div>
-            <label className="mb-2 block text-xs font-semibold text-[#35453a]">
+            <label
+              htmlFor="contact-phone"
+              className="mb-2 block text-sm font-semibold text-brand-charcoal"
+            >
               Mobile Number <span className="text-red-500">*</span>
             </label>
 
             <div className="relative">
               <LuPhoneCall
                 size={16}
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8b968d]"
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-muted"
               />
 
               <Input
+                id="contact-phone"
+                aria-invalid={!!errors.phone}
                 {...register("phone")}
                 placeholder="Enter your phone number"
-                className={`h-12 rounded-xl border-[#dfe7da] bg-[#fbfcfa] pl-11 text-sm shadow-none transition-all placeholder:text-[#a2aba4] focus:bg-white focus:ring-4 focus:ring-[#edf4e9] ${
+                className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-muted ${
                   errors.phone
-                    ? "border-red-400 focus:border-red-400 focus:ring-red-50"
-                    : "focus:border-[#6b9566]"
+                    ? "border-red-400 "
+                    : ""
                 }`}
               />
             </div>
@@ -189,24 +189,29 @@ const ContactForm = () => {
         {/* INQUIRY TYPE */}
 
         <div>
-          <label className="mb-2 block text-xs font-semibold text-[#35453a]">
+          <label
+            htmlFor="contact-inquiryType"
+            className="mb-2 block text-sm font-semibold text-brand-charcoal"
+          >
             Inquiry Type <span className="text-red-500">*</span>
           </label>
 
           <div className="relative">
             <TbCategory
               size={18}
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#8b968d]"
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-muted"
             />
 
             <select
+              id="contact-inquiryType"
+              aria-invalid={!!errors.inquiryType}
               {...register("inquiryType")}
               defaultValue=""
-              className={`h-12 w-full appearance-none rounded-xl border bg-[#fbfcfa] pl-11 pr-12 text-sm outline-none transition-all ${
+              className={`h-12 w-full appearance-none rounded-xl border bg-brand-cream pl-11 pr-12 text-sm outline-none transition-all ${
                 errors.inquiryType
-                  ? "border-red-400 focus:border-red-400 focus:ring-4 focus:ring-red-50"
-                  : "border-[#dfe7da] focus:border-[#6b9566] focus:bg-white focus:ring-4 focus:ring-[#edf4e9]"
-              } ${inquiryType ? "text-[#35453a]" : "text-[#a2aba4]"}`}
+                  ? "border-red-400 "
+                  : "border-brand-border"
+              } ${inquiryType ? "text-brand-charcoal" : "text-brand-muted"}`}
             >
               <option value="" disabled>
                 Select inquiry type
@@ -221,7 +226,7 @@ const ContactForm = () => {
 
             <IoChevronDownOutline
               size={17}
-              className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#8b968d]"
+              className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-brand-muted"
             />
           </div>
 
@@ -236,11 +241,14 @@ const ContactForm = () => {
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <label className="text-xs font-semibold text-[#35453a]">
+            <label
+              htmlFor="contact-message"
+              className="text-sm font-semibold text-brand-charcoal"
+            >
               Message <span className="text-red-500">*</span>
             </label>
 
-            <span className="text-[11px] text-[#9aa49c]">
+            <span className="text-[11px] text-brand-muted">
               {messageLength}/500
             </span>
           </div>
@@ -248,20 +256,20 @@ const ContactForm = () => {
           <div className="relative">
             <FiMessageSquare
               size={16}
-              className="pointer-events-none absolute left-4 top-4 text-[#8b968d]"
+              className="pointer-events-none absolute left-4 top-4 text-brand-muted"
             />
 
             <textarea
+              id="contact-message"
+              aria-invalid={!!errors.message}
               {...register("message")}
               maxLength={500}
               placeholder="Tell us how we can help you..."
-              onChange={(event) => {
-                setMessageLength(event.target.value.length);
-              }}
-              className={`min-h-36 w-full resize-none rounded-xl border bg-[#fbfcfa] pb-4 pl-11 pr-4 pt-3 text-sm outline-none transition-all placeholder:text-[#a2aba4] ${
+
+              className={`min-h-36 w-full resize-none rounded-xl border bg-brand-cream pb-4 pl-11 pr-4 pt-3 text-sm outline-none transition-all placeholder:text-brand-muted ${
                 errors.message
-                  ? "border-red-400 focus:border-red-400 focus:ring-4 focus:ring-red-50"
-                  : "border-[#dfe7da] focus:border-[#6b9566] focus:bg-white focus:ring-4 focus:ring-[#edf4e9]"
+                  ? "border-red-400 "
+                  : "border-brand-border"
               }`}
             />
           </div>
@@ -278,7 +286,8 @@ const ContactForm = () => {
         <Button
           type="submit"
           disabled={isSubmitting}
-          className="h-12 w-full rounded-xl bg-[#173b1b] text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#245528] hover:shadow-md disabled:opacity-50"
+          variant="gold"
+          className="h-12 w-full rounded-xl font-semibold"
         >
           {isSubmitting ? (
             "Sending..."
@@ -289,6 +298,12 @@ const ContactForm = () => {
             </>
           )}
         </Button>
+        {unavailable && (
+          <p role="alert" className="text-sm text-destructive">
+            Your message has not been sent. Online messaging is unavailable.
+            Please use the contact details on this page.
+          </p>
+        )}
       </form>
     </div>
   );

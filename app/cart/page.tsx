@@ -1,8 +1,10 @@
 "use client";
-
+import { Checkbox } from "@/components/ui/checkbox";
+import { ShopLoading, ShopError } from "../ShopState";
+import { toast } from "react-toastify";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { FaLock, FaRegTrashAlt, FaShieldAlt, FaTag } from "react-icons/fa";
@@ -72,7 +74,8 @@ const Cart = () => {
 
   const [showCouponList, setShowCouponList] = useState(false);
 
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
 
@@ -80,45 +83,48 @@ const Cart = () => {
 
   const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
 
-  const fetchCartItems = async () => {
+  const fetchCartItems = useCallback(async () => {
     const action = { kind: "navigate" as const, returnTo: "/cart" as const };
-    if (!(await requireAuthentication(router, action))) {
-      return;
-    }
+    const authorized = await requireAuthentication(router, action, () => {
+      setLoadError(true);
+      setLoading(false);
+    });
+    if (!authorized) return;
 
     try {
       const cartData = await getCartItems();
 
+      setLoadError(false);
       setCartItems(cartData.items ?? []);
       setDeliveryFee(cartData.deliveryFee ?? null);
       setReferralBalance(cartData.referralBalance ?? 0);
 
       // notify other parts of the app (Navbar) that cart updated
-      try {
-        window.dispatchEvent(new Event("cartUpdated"));
-      } catch (e) {}
+      window.dispatchEvent(new Event("cartUpdated"));
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         redirectToLogin(router, action);
         return;
       }
 
-      console.error("Cart items error:", error);
+      setLoadError(true);
 
       setCartItems([]);
       setDeliveryFee(null);
       setReferralBalance(0);
       setUseReferralBonus(false);
 
-      try {
-        window.dispatchEvent(new Event("cartUpdated"));
-      } catch (e) {}
+      window.dispatchEvent(new Event("cartUpdated"));
+    } finally {
+      setLoading(false);
     }
-  };
-
+  }, [router]);
   useEffect(() => {
-    fetchCartItems();
-  }, []);
+    async function load() {
+      await fetchCartItems();
+    }
+    void load();
+  }, [fetchCartItems]);
 
   useEffect(() => {
     const fetchCoupons = async () => {
@@ -151,13 +157,13 @@ const Cart = () => {
           return;
         }
 
-        console.error("Coupons error:", error);
+        toast.error("Unable to load coupons.");
         setCoupons([]);
       }
     };
 
     fetchCoupons();
-  }, []);
+  }, [router]);
 
   const subtotal = useMemo(() => {
     return cartItems.reduce(
@@ -203,8 +209,8 @@ const Cart = () => {
       );
 
       await fetchCartItems();
-    } catch (error) {
-      console.error("Update cart quantity error:", error);
+    } catch {
+      toast.error("Unable to update this quantity.");
     } finally {
       setUpdatingItemId(null);
     }
@@ -223,8 +229,8 @@ const Cart = () => {
       });
 
       await fetchCartItems();
-    } catch (error) {
-      console.error("Remove cart item error:", error);
+    } catch {
+      toast.error("Unable to remove this item.");
     } finally {
       setUpdatingItemId(null);
     }
@@ -366,46 +372,29 @@ const Cart = () => {
     setCouponError("");
   };
 
-  const handleCheckout = async () => {
-    try {
-      setCheckoutLoading(true);
-
-      console.log("Checkout:", {
-        items: cartItems,
-        subtotal,
-        deliveryFee,
-        coupon: appliedCoupon,
-        couponDiscount,
-        referralDiscount,
-        payableAmount,
-      });
-    } catch (error) {
-      console.error("Checkout error:", error);
-    } finally {
-      setCheckoutLoading(false);
-    }
-  };
+  if (loading) return <ShopLoading label="Loading your cart" />;
+  if (loadError) return <ShopError message="We couldn't load your cart." />;
 
   if (cartItems.length === 0) {
     return (
-      <main className="min-h-screen bg-[#f7f9f4]">
+      <main className="shop-page">
         <div className="mx-auto flex min-h-[70vh] max-w-7xl items-center justify-center px-4 py-12">
           <div className="max-w-md text-center">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#edf4e9] text-[#3f7d3f]">
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-accent text-brand-forest">
               <PiShoppingCartBold size={34} />
             </div>
 
-            <h1 className="mt-6 text-2xl font-bold text-[#173b1b]">
+            <h1 className="mt-6 text-2xl font-bold text-brand-charcoal">
               Your cart is empty
             </h1>
 
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Looks like you haven't added anything to your cart yet.
+              Looks like you haven&apos;t added anything to your cart yet.
             </p>
 
             <Link
               href="/categories"
-              className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-[#173b1b] px-6 text-sm font-semibold text-white transition-all hover:bg-[#245528] hover:shadow-lg"
+              className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-gold px-6 font-semibold text-brand-charcoal"
             >
               Explore Products
               <span>→</span>
@@ -417,14 +406,14 @@ const Cart = () => {
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f9f4]">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-12">
+    <main className="shop-page">
+      <div className="shop-wrap">
         {/* PAGE HEADER */}
 
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#173b1b] sm:text-4xl">
+          <h1 className="shop-title">
             My Cart{" "}
-            <span className="text-[#6a766d]">
+            <span className="text-brand-muted">
               ({totalItems} {totalItems === 1 ? "Item" : "Items"})
             </span>
           </h1>
@@ -436,12 +425,14 @@ const Cart = () => {
 
         {/* MAIN GRID */}
 
-        <div className="mt-7 grid items-start gap-6 lg:grid-cols-[1.7fr_0.8fr]">
+        <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
           {/* LEFT - CART ITEMS */}
 
-          <section className="rounded-2xl border border-[#e1e7dd] bg-white p-4 shadow-[0_6px_25px_rgba(23,59,27,0.04)] sm:p-6">
+          <section className="rounded-2xl border border-brand-border bg-white p-4 shadow-sm sm:p-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#173b1b]">Cart Items</h2>
+              <h2 className="text-lg font-bold text-brand-charcoal">
+                Cart Items
+              </h2>
 
               <span className="text-xs font-medium text-muted-foreground">
                 {totalItems} {totalItems === 1 ? "item" : "items"}
@@ -470,22 +461,22 @@ const Cart = () => {
                       try {
                         // navigate to product page
                         window.location.href = `/products/${item.productId}`;
-                      } catch (err) {}
+                      } catch {}
                     }}
-                    className="rounded-2xl border border-[#e4e8e1] bg-white p-3 transition-all duration-200 hover:border-[#cbdac5] hover:shadow-[0_6px_20px_rgba(23,59,27,0.04)] sm:p-4"
+                    className="rounded-2xl border border-brand-border bg-white p-3 transition-all duration-200 sm:p-4"
                   >
-                    <div className="grid grid-cols-[88px_1fr] gap-4 sm:grid-cols-[150px_1fr] sm:gap-6">
+                    <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-3 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-5">
                       {/* PRODUCT IMAGE */}
 
                       <Link
                         href={`/products/${item.productId}`}
-                        className="relative aspect-square overflow-hidden rounded-xl bg-[#f7f5ef]"
+                        className="relative aspect-square overflow-hidden rounded-xl bg-brand-cream"
                       >
                         <Image
                           src={item.image}
                           alt={item.name}
                           fill
-                          className="object-contain p-2 transition-transform duration-300 hover:scale-105 sm:p-4"
+                          className="object-contain p-2 transition-transform duration-300 sm:p-4"
                         />
                       </Link>
 
@@ -497,7 +488,7 @@ const Cart = () => {
                             href={`/products/${item.productId}`}
                             className="min-w-0"
                           >
-                            <h3 className="text-sm font-bold text-[#26382b] sm:text-base">
+                            <h3 className="text-sm font-bold text-brand-charcoal sm:text-base">
                               {item.name}
                             </h3>
 
@@ -510,7 +501,7 @@ const Cart = () => {
                         {/* Badge */}
 
                         {item.badge && (
-                          <div className="mt-2 inline-flex rounded-lg border border-[#dce8d5] bg-[#f3f8f0] px-2.5 py-1 text-[10px] font-medium text-[#315d35]">
+                          <div className="mt-2 inline-flex rounded-lg border border-brand-border bg-brand-cream px-2.5 py-1 text-[11px] font-medium text-brand-forest">
                             {item.badge}
                           </div>
                         )}
@@ -521,7 +512,7 @@ const Cart = () => {
                           {/* Price */}
 
                           <div>
-                            <p className="text-base font-bold text-[#173b1b]">
+                            <p className="text-base font-bold text-brand-charcoal">
                               ₹{item.price}
                             </p>
 
@@ -538,22 +529,23 @@ const Cart = () => {
 
                           {/* Quantity + Total */}
 
-                          <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end sm:gap-5">
+                          <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end sm:gap-5">
                             {/* Quantity */}
 
-                            <div className="flex h-9 shrink-0 items-center overflow-hidden rounded-lg border border-[#dfe5dc]">
+                            <div className="flex h-11 shrink-0 items-center overflow-hidden rounded-lg border border-brand-border">
                               <Button
                                 onClick={() =>
                                   updateQuantity(item.id, item.quantity - 1)
                                 }
                                 disabled={item.quantity <= 1 || isUpdating}
-                                variant="primary"
-                                className="h-9 w-9 min-w-9 shrink-0 p-0 text-base"
+                                variant="ghost"
+                                aria-label="Decrease quantity"
+                                className="size-11 p-0 text-brand-forest"
                               >
                                 −
                               </Button>
 
-                              <span className="flex h-9 min-w-9 shrink-0 items-center justify-center border-x border-[#dfe5dc] px-2 text-sm font-semibold text-[#26382b]">
+                              <span className="flex h-9 min-w-9 shrink-0 items-center justify-center border-x border-brand-border px-2 text-sm font-semibold text-brand-charcoal">
                                 {isUpdating ? "..." : item.quantity}
                               </span>
 
@@ -562,8 +554,9 @@ const Cart = () => {
                                   updateQuantity(item.id, item.quantity + 1)
                                 }
                                 disabled={isUpdating}
-                                variant="primary"
-                                className="h-9 w-9 min-w-9 shrink-0 p-0 text-base"
+                                variant="ghost"
+                                aria-label="Increase quantity"
+                                className="size-11 p-0 text-brand-forest"
                               >
                                 +
                               </Button>
@@ -571,7 +564,7 @@ const Cart = () => {
 
                             {/* Item total */}
 
-                            <p className="min-w-[70px] shrink-0 text-right text-sm font-bold text-[#173b1b] sm:text-base">
+                            <p className="min-w-[70px] shrink-0 text-right text-sm font-bold text-brand-charcoal sm:text-base">
                               ₹{item.price * item.quantity}
                             </p>
                           </div>
@@ -585,17 +578,17 @@ const Cart = () => {
 
             {/* Secure checkout */}
 
-            <div className="mt-5 flex items-center gap-3 rounded-xl border border-[#dce7d8] bg-[#f6faf4] px-4 py-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e5f0e1] text-[#287033]">
+            <div className="mt-5 flex items-center gap-3 rounded-xl border border-brand-border bg-brand-cream px-4 py-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-brand-forest">
                 <FaShieldAlt size={17} />
               </div>
 
               <div>
-                <p className="text-xs font-bold text-[#28572e]">
+                <p className="text-xs font-bold text-brand-forest">
                   100% Secure Checkout
                 </p>
 
-                <p className="mt-0.5 text-[10px] text-muted-foreground sm:text-xs">
+                <p className="mt-0.5 text-[11px] text-muted-foreground sm:text-xs">
                   Your payments and personal details are safe with us.
                 </p>
               </div>
@@ -605,11 +598,11 @@ const Cart = () => {
           {/* RIGHT - ORDER SUMMARY */}
 
           <aside className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:overscroll-contain">
-            <section className="rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_6px_25px_rgba(23,59,27,0.04)] sm:p-6">
+            <section className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-6">
               {/* Header */}
 
               <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-[#173b1b]">
+                <h2 className="text-lg font-bold text-brand-charcoal">
                   Order Summary
                 </h2>
 
@@ -617,8 +610,10 @@ const Cart = () => {
 
                 <Button
                   onClick={() => setMobileSummaryOpen(!mobileSummaryOpen)}
-                  variant="primary"
-                  className="md:hidden"
+                  variant="ghost"
+                  aria-expanded={mobileSummaryOpen}
+                  aria-label="Toggle order summary"
+                  className="lg:hidden"
                 >
                   {mobileSummaryOpen ? (
                     <IoChevronUp size={16} />
@@ -639,12 +634,12 @@ const Cart = () => {
 
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-[#536056]">
+                    <span className="text-brand-muted">
                       Subtotal ({totalItems}{" "}
                       {totalItems === 1 ? "Item" : "Items"})
                     </span>
 
-                    <span className="font-medium text-[#26382b]">
+                    <span className="font-medium text-brand-charcoal">
                       ₹{subtotal}
                     </span>
                   </div>
@@ -653,13 +648,13 @@ const Cart = () => {
 
                   {deliveryFee !== null && (
                     <div className="flex items-center justify-between text-sm">
-                      <span className="flex items-center gap-1.5 text-[#536056]">
+                      <span className="flex items-center gap-1.5 text-brand-muted">
                         <MdOutlineLocalShipping size={15} />
                         Delivery Fee
                         <FiInfo size={12} />
                       </span>
 
-                      <span className="font-medium text-[#26382b]">
+                      <span className="font-medium text-brand-charcoal">
                         ₹{deliveryFee}
                       </span>
                     </div>
@@ -667,9 +662,9 @@ const Cart = () => {
 
                   {couponDiscount > 0 && (
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-[#536056]">Coupon Discount</span>
+                      <span className="text-brand-muted">Coupon Discount</span>
 
-                      <span className="font-semibold text-[#287033]">
+                      <span className="font-semibold text-brand-forest">
                         -₹
                         {couponDiscount}
                       </span>
@@ -678,9 +673,9 @@ const Cart = () => {
 
                   {referralDiscount > 0 && (
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-[#536056]">Referral Bonus</span>
+                      <span className="text-brand-muted">Referral Bonus</span>
 
-                      <span className="font-semibold text-[#287033]">
+                      <span className="font-semibold text-brand-forest">
                         -₹
                         {referralDiscount}
                       </span>
@@ -688,41 +683,41 @@ const Cart = () => {
                   )}
                 </div>
 
-                <div className="my-5 border-t border-[#e6eae4]" />
+                <div className="my-5 border-t border-brand-border" />
 
                 {/* Total */}
 
                 <div className="flex items-center justify-between">
-                  <span className="text-base font-bold text-[#26382b]">
+                  <span className="text-base font-bold text-brand-charcoal">
                     Total
                   </span>
 
-                  <span className="text-lg font-bold text-[#173b1b]">
+                  <span className="text-lg font-bold text-brand-charcoal">
                     ₹{Math.max(0, totalBeforeDiscount - totalDiscount)}
                   </span>
                 </div>
 
                 {/* COUPON */}
 
-                <div className="mt-5 overflow-hidden rounded-[26px] border border-[#dfe8db] bg-[linear-gradient(135deg,#f3f9f0_0%,#ffffff_42%,#f8fbf6_100%)] p-3.5 shadow-[0_12px_32px_rgba(23,59,27,0.06)]">
+                <div className="mt-5 overflow-hidden rounded-[26px] border border-brand-border bg-brand-cream p-3.5 shadow-sm">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      {/* <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#edf4e9] text-[#3f7d3f] shadow-sm ring-1 ring-[#dfe8db]">
+                      {/* <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-accent text-brand-forest shadow-sm ring-1 ring-[#dfe8db]">
                         <FaTag size={13} />
                       </div> */}
 
                       <div>
-                        {/* <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7a877c]">
+                        {/* <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-muted">
                           Offers
                         </p> */}
-                        {/* <p className="text-xs font-bold text-[#26382b]">
+                        {/* <p className="text-xs font-bold text-brand-charcoal">
                           Have a Coupon Code?
                         </p> */}
                       </div>
                     </div>
 
                     {/* {coupons.length > 0 && (
-                      <span className="rounded-full border border-[#dfe8db] bg-white/80 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.12em] text-[#3f7d3f]">
+                      <span className="rounded-full border border-brand-border bg-white/80 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-brand-forest">
                         {coupons.length}{" "}
                         {coupons.length === 1 ? "offer" : "offers"}
                       </span>
@@ -730,15 +725,15 @@ const Cart = () => {
                   </div>
 
                   {appliedCoupon ? (
-                    <div className="mt-4 flex items-center justify-between rounded-2xl border border-[#cfe0c9] bg-[linear-gradient(135deg,#f1f8ef_0%,#eef8ea_100%)] px-3.5 py-2.5 shadow-sm">
+                    <div className="mt-4 flex items-center justify-between rounded-2xl border border-brand-border bg-brand-cream px-3.5 py-2.5 shadow-sm">
                       <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6d8b72]">
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-muted">
                           Applied
                         </p>
-                        <p className="mt-1 text-sm font-bold text-[#286333]">
+                        <p className="mt-1 text-sm font-bold text-brand-forest">
                           {appliedCoupon}
                         </p>
-                        <p className="text-[10px] text-[#5a665d]">
+                        <p className="text-[11px] text-brand-muted">
                           ₹{couponDiscount} discount applied
                         </p>
                       </div>
@@ -746,7 +741,7 @@ const Cart = () => {
                       <Button
                         onClick={removeCoupon}
                         variant="ghost"
-                        className="h-9 rounded-xl px-3 text-xs font-semibold text-[#163a1d] hover:bg-white/60"
+                        className="h-9 rounded-xl px-3 text-xs font-semibold text-brand-charcoal"
                       >
                         Remove
                       </Button>
@@ -762,28 +757,28 @@ const Cart = () => {
                                 onClick={() =>
                                   setShowCouponList((value) => !value)
                                 }
-                                className="flex w-full items-center justify-between rounded-2xl border border-[#dfe8db] bg-[linear-gradient(135deg,#ffffff_0%,#f7faf5_100%)] px-3.5 py-3 text-left shadow-[0_10px_25px_rgba(23,59,27,0.04)] transition-all hover:border-[#9fbd98] hover:shadow-[0_16px_35px_rgba(23,59,27,0.08)]"
+                                className="flex w-full items-center justify-between rounded-2xl border border-brand-border bg-brand-cream px-3.5 py-3 text-left shadow-sm transition-all "
                               >
                                 <div className="flex items-center gap-3">
-                                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#edf4e9] text-[#3f7d3f] ring-1 ring-[#dfe8db]">
+                                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-brand-forest ring-1 ring-[#dfe8db]">
                                     <FaTag size={12} />
                                   </div>
 
                                   <div>
-                                    <p className="text-[11px] font-bold text-[#1d3b1f]">
+                                    <p className="text-[11px] font-bold text-brand-charcoal">
                                       View coupons & apply
                                     </p>
-                                    <p className="text-[10px] text-[#66766a]">
+                                    <p className="text-[11px] text-brand-muted">
                                       {coupons.length} offers available
                                     </p>
                                   </div>
                                 </div>
 
                                 <div className="flex items-center gap-2">
-                                  <span className="rounded-full bg-[#edf4e9] px-2 py-1 text-[9px] font-bold text-[#3f7d3f]">
+                                  <span className="rounded-full bg-accent px-2 py-1 text-[11px] font-bold text-brand-forest">
                                     {coupons.length}
                                   </span>
-                                  <span className="text-[#3f7d3f]">
+                                  <span className="text-brand-forest">
                                     {showCouponList ? (
                                       <IoChevronUp size={16} />
                                     ) : (
@@ -794,7 +789,7 @@ const Cart = () => {
                               </button>
 
                               {showCouponList && (
-                                <div className="mt-3 space-y-2 rounded-2xl border border-[#e4e8e1] bg-white/80 p-2.5 shadow-inner shadow-[#edf4e9]">
+                                <div className="mt-3 space-y-2 rounded-2xl border border-brand-border bg-white/80 p-2.5 shadow-inner shadow-[#edf4e9]">
                                   {coupons.map((availableCoupon) => {
                                     const minimumOrderAmount =
                                       availableCoupon.minOrderAmount ??
@@ -814,24 +809,24 @@ const Cart = () => {
                                           setCoupon(availableCoupon.code);
                                           applyCoupon(availableCoupon.code);
                                         }}
-                                        className="group flex w-full items-center justify-between rounded-2xl border border-[#dfe8db] bg-[linear-gradient(135deg,#fbfcfa_0%,#f5faf3_100%)] px-3 py-2.5 text-left transition-all hover:border-[#9fbd98] hover:bg-[linear-gradient(135deg,#f7faf5_0%,#edf5ea_100%)]"
+                                        className="group flex w-full items-center justify-between rounded-2xl border border-brand-border bg-brand-cream px-3 py-2.5 text-left transition-all"
                                       >
                                         <div className="flex items-center gap-2.5">
-                                          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#edf4e9] text-[10px] font-black text-[#3f7d3f]">
+                                          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-[11px] font-black text-brand-forest">
                                             SAVE
                                           </span>
 
                                           <div>
-                                            <span className="block text-xs font-black text-[#286333]">
+                                            <span className="block text-xs font-black text-brand-forest">
                                               {availableCoupon.code}
                                             </span>
-                                            <span className="mt-0.5 block text-[10px] text-[#69786f]">
+                                            <span className="mt-0.5 block text-[11px] text-brand-muted">
                                               {availableCoupon.discountType?.toUpperCase() ===
                                               "PERCENTAGE"
                                                 ? `${availableCoupon.discountValue}% off`
                                                 : `₹${availableCoupon.discountValue ?? availableCoupon.discount ?? 0} off`}
                                             </span>
-                                            <span className="mt-0.5 block text-[9px] text-[#7a877c]">
+                                            <span className="mt-0.5 block text-[11px] text-brand-muted">
                                               {minimumOrderAmount
                                                 ? `Min order: ₹${minimumOrderAmount}`
                                                 : "No min order"}
@@ -842,7 +837,7 @@ const Cart = () => {
                                           </div>
                                         </div>
 
-                                        <span className="rounded-full bg-[#edf4e9] px-2.5 py-1 text-[9px] font-bold text-[#3f7d3f] transition-colors group-hover:bg-[#dfeedd]">
+                                        <span className="rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold text-brand-forest transition-colors">
                                           Apply
                                         </span>
                                       </button>
@@ -871,24 +866,24 @@ const Cart = () => {
                                       setCoupon(availableCoupon.code);
                                       applyCoupon(availableCoupon.code);
                                     }}
-                                    className="group flex w-full items-center justify-between rounded-2xl border border-[#dfe8db] bg-[linear-gradient(135deg,#ffffff_0%,#f7faf5_100%)] px-3 py-2.5 text-left shadow-sm transition-all hover:border-[#9fbd98] hover:shadow-[0_10px_25px_rgba(23,59,27,0.06)]"
+                                    className="group flex w-full items-center justify-between rounded-2xl border border-brand-border bg-brand-cream px-3 py-2.5 text-left shadow-sm transition-all "
                                   >
                                     <div className="flex items-center gap-2.5">
-                                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#edf4e9] text-[10px] font-black text-[#3f7d3f]">
+                                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-[11px] font-black text-brand-forest">
                                         SAVE
                                       </span>
 
                                       <div>
-                                        <span className="block text-xs font-black text-[#286333]">
+                                        <span className="block text-xs font-black text-brand-forest">
                                           {availableCoupon.code}
                                         </span>
-                                        <span className="mt-0.5 block text-[10px] text-[#69786f]">
+                                        <span className="mt-0.5 block text-[11px] text-brand-muted">
                                           {availableCoupon.discountType?.toUpperCase() ===
                                           "PERCENTAGE"
                                             ? `${availableCoupon.discountValue}% off`
                                             : `₹${availableCoupon.discountValue ?? availableCoupon.discount ?? 0} off`}
                                         </span>
-                                        <span className="mt-0.5 block text-[9px] text-[#7a877c]">
+                                        <span className="mt-0.5 block text-[11px] text-brand-muted">
                                           {minimumOrderAmount
                                             ? `Min order: ₹${minimumOrderAmount}`
                                             : "No min order"}
@@ -899,7 +894,7 @@ const Cart = () => {
                                       </div>
                                     </div>
 
-                                    <span className="rounded-full bg-[#edf4e9] px-2.5 py-1 text-[9px] font-bold text-[#3f7d3f] transition-colors group-hover:bg-[#dfeedd]">
+                                    <span className="rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold text-brand-forest transition-colors">
                                       Apply
                                     </span>
                                   </button>
@@ -911,7 +906,7 @@ const Cart = () => {
                       )}
 
                       <div className="mt-4">
-                        <label className="mb-2 block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7a877c]">
+                        <label className="mb-2 block text-[11px] font-semibold uppercase tracking-[0.12em] text-brand-muted">
                           Enter code manually
                         </label>
 
@@ -925,13 +920,13 @@ const Cart = () => {
                               }
                             }}
                             placeholder="Have a Coupon Code?"
-                            className="h-11 min-w-0 flex-1 rounded-2xl border border-[#dfe5dc] bg-white/90 px-3.5 text-xs font-medium text-[#1f3123] shadow-inner shadow-[#eef5ef] outline-none transition-all placeholder:text-[#9aa39b] focus:border-[#3f7d3f] focus:ring-4 focus:ring-[#3f7d3f]/10"
+                            className="h-11 min-w-0 flex-1 rounded-2xl border border-brand-border bg-white/90 px-3.5 text-xs font-medium text-brand-charcoal shadow-inner shadow-[#eef5ef] outline-none transition-all placeholder:text-brand-muted "
                           />
 
                           <Button
                             onClick={() => applyCoupon()}
-                            variant="primary"
-                            className="h-11 rounded-2xl px-4 text-xs font-bold shadow-[0_12px_24px_rgba(34,109,51,0.18)]"
+                            variant="forest"
+                            className="h-11 rounded-2xl px-4 text-xs font-bold shadow-sm"
                           >
                             Apply
                           </Button>
@@ -941,7 +936,7 @@ const Cart = () => {
                   )}
 
                   {couponError && (
-                    <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-2.5 py-2 text-[10px] font-medium text-red-600">
+                    <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] font-medium text-red-600">
                       {couponError}
                     </p>
                   )}
@@ -950,22 +945,22 @@ const Cart = () => {
                 {/* REFERRAL BONUS */}
 
                 {referralBalance > 0 && (
-                  <div className="mt-4 rounded-xl border border-[#dfe8db] bg-[#f8fbf6] p-3.5">
+                  <div className="mt-4 rounded-xl border border-brand-border bg-brand-cream p-3.5">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e6f1e1] text-[#287033]">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-brand-forest">
                         <FiGift size={20} />
                       </div>
 
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-bold text-[#26382b]">
+                          <p className="text-xs font-bold text-brand-charcoal">
                             Use Referral Bonus
                           </p>
 
                           <FiInfo size={12} className="text-muted-foreground" />
                         </div>
 
-                        <p className="mt-1 text-[10px] text-muted-foreground">
+                        <p className="mt-1 text-[11px] text-muted-foreground">
                           Available balance: ₹{referralBalance}
                         </p>
                       </div>
@@ -973,22 +968,21 @@ const Cart = () => {
 
                     <label className="mt-3 flex cursor-pointer items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
+                        <Checkbox
                           checked={useReferralBonus}
-                          onChange={(e) =>
-                            setUseReferralBonus(e.target.checked)
+                          onCheckedChange={(checked) =>
+                            setUseReferralBonus(checked === true)
                           }
-                          className="h-4 w-4 cursor-pointer accent-[#287033]"
+                          className="h-4 w-4 cursor-pointer"
                         />
 
-                        <span className="text-xs text-[#405046]">
+                        <span className="text-xs text-brand-charcoal">
                           Apply ₹{referralBalance} Available
                         </span>
                       </div>
 
                       {useReferralBonus && (
-                        <span className="text-sm font-bold text-[#287033]">
+                        <span className="text-sm font-bold text-brand-forest">
                           -₹
                           {referralDiscount}
                         </span>
@@ -999,17 +993,17 @@ const Cart = () => {
 
                 {/* PAYABLE */}
 
-                <div className="mt-4 rounded-xl border border-[#dfe8db] bg-gradient-to-br from-[#f8fbf6] to-white p-4">
-                  <p className="text-xs font-bold text-[#26382b]">
+                <div className="mt-4 rounded-xl border border-brand-border bg-gradient-to-br from-brand-cream to-white p-4">
+                  <p className="text-xs font-bold text-brand-charcoal">
                     Payable Amount
                   </p>
 
-                  <p className="mt-2 text-3xl font-bold tracking-tight text-[#287033]">
+                  <p className="mt-2 text-3xl font-bold tracking-tight text-brand-forest">
                     ₹{payableAmount}
                   </p>
 
                   {totalDiscount > 0 && (
-                    <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-[#287033]">
+                    <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-brand-forest">
                       ✨ You will save ₹{totalDiscount} on this order!
                     </p>
                   )}
@@ -1018,20 +1012,22 @@ const Cart = () => {
                 {/* CHECKOUT */}
 
                 <Button
-                  onClick={handleCheckout}
-                  disabled={checkoutLoading}
-                  variant="primary"
-                  className="mt-5 w-full"
+                  onClick={() =>
+                    toast.info("Checkout is currently unavailable.", {
+                      toastId: "checkout-unavailable",
+                    })
+                  }
+                  variant="gold"
+                  className="mt-5 h-12 w-full"
                 >
                   <FaLock size={13} />
-
-                  {checkoutLoading ? "Processing..." : "Proceed to Checkout"}
+                  Proceed to Checkout
                 </Button>
 
                 {/* Security */}
 
                 <div className="mt-3 flex items-center justify-center gap-2 text-[11px] text-muted-foreground">
-                  <FaShieldAlt size={12} className="text-[#3f7d3f]" />
+                  <FaShieldAlt size={12} className="text-brand-forest" />
 
                   <span>Safe & secure payments. Easy returns.</span>
                 </div>

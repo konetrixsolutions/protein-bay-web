@@ -1,23 +1,40 @@
 "use client";
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
+import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import axios from "axios";
 import { toast } from "react-toastify";
+import Link from "next/link";
 import {
-  FiArrowLeft,
-  FiCheck,
-  FiChevronLeft,
-  FiChevronRight,
-  FiHeart,
-  FiMinus,
-  FiPlus,
-  FiShoppingCart,
-  FiZap,
-} from "react-icons/fi";
-import { FaLeaf, FaFlask, FaHeart, FaShieldAlt, FaStar } from "react-icons/fa";
+  ArrowRight,
+  CheckCircle2,
+  Banknote,
+  ChartColumn,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Heart,
+  Leaf,
+  ListOrdered,
+  Minus,
+  Package,
+  Plus,
+  ShoppingCart,
+  Star,
+} from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import {
+  formatPackageSize,
+  getCatalogProducts,
+  isUpcoming,
+  mapProductCards,
+  type CatalogProduct,
+  type CatalogSubProduct,
+
+} from "@/lib/catalog";
 import {
   clearAuthSession,
   checkAuthSession,
@@ -26,71 +43,61 @@ import {
   requireAuthentication,
 } from "@/lib/authSession";
 
-interface ProductVariant {
-  id: string;
-  name: string;
-  weightInGrams: number;
-  price: number | string;
-  mrp: number | string;
-  isDefault?: boolean;
+type Product = CatalogProduct;
+
+function firstPackage(option?: CatalogSubProduct) {
+  return option?.productVariants.find(v => v.isActive && v.stock > 0)?.id ?? "";
+}
+type RelatedProduct = Pick<CatalogProduct, "id" | "name"> & {
+  image: string;
+  description: string;
+  price: number;
+  mrp: number;
+};
+
+function recommendations(products: CatalogProduct[], current: CatalogProduct) {
+  const parents = new Map<string, RelatedProduct>();
+  const cards = mapProductCards(products).sort(
+    (a, b) => Number(b.categoryId === current.categoryId) - Number(a.categoryId === current.categoryId),
+  );
+
+  for (const card of cards) {
+    if (card.productId === current.id || !card.isAvailable || isUpcoming(card.badges)) continue;
+    const existing = parents.get(card.productId);
+    if (existing && existing.price <= card.price) continue;
+    parents.set(card.productId, {
+      id: card.productId,
+      name: card.productName,
+      image: card.imageUrls[0] ?? existing?.image ?? FALLBACK_IMAGE,
+      description: card.description || card.categoryName,
+      price: card.price,
+      mrp: card.mrp,
+    });
+  }
+  return Array.from(parents.values()).slice(0, 4);
 }
 
-interface Product {
-  id: string;
-  categoryId?: string;
-  name: string;
-  shortDescription?: string;
-  longDescription?: string;
-  ingredients?: string[] | null;
-  nutritionFacts?: Record<string, unknown> | null;
-  howToUse?: string[] | string | null;
-  benefits?: string[] | null;
-  tags?: string[] | null;
-  imageUrls?: string[] | null;
-  badges?: string[] | null;
-  rating?: number | string;
-  reviewCount?: number;
-  variants?: ProductVariant[];
-  productVariants?: ProductVariant[];
-  category?: {
-    id: string;
-    name: string;
-  };
-}
-
-interface RelatedProduct {
-  id: string;
-  categoryId?: string;
-  name: string;
-  shortDescription?: string;
-  imageUrls?: string[] | null;
-  rating?: number | string;
-  reviewCount?: number;
-  badges?: string[] | null;
-  variants?: ProductVariant[];
-  productVariants?: ProductVariant[];
-}
-
+const getTextList = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : [value])
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item && item !== "null");
 const FALLBACK_IMAGE = "/images/cookie.jpg";
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
-const DUMMY_IMAGES = [
-  "/images/cookie.jpg",
-  "/images/fb.png",
-  "/images/cookie.jpg",
-  "/images/cookie.jpg",
-];
-
 const ProductView = () => {
   const params = useParams();
   const router = useRouter();
 
   const searchParams = useSearchParams();
-  const categoryId = searchParams?.get("categoryId") ?? undefined;
+  const subProductIdFromUrl = searchParams?.get("subProductId") ?? undefined;
 
   const productId = params?.id as string;
 
   const [product, setProduct] = useState<Product | null>(null);
   const [relatedProducts, setRelatedProducts] = useState<RelatedProduct[]>([]);
+  const [productError, setProductError] = useState<string | null>(null);
+  const [productRetry, setProductRetry] = useState(0);
+  const [selectedSubProductId, setSelectedSubProductId] = useState("");
 
   const [loading, setLoading] = useState(true);
 
@@ -100,29 +107,17 @@ const ProductView = () => {
 
   const [quantity, setQuantity] = useState(1);
 
-  const [activeTab, setActiveTab] = useState("description");
-
   const [addingCart, setAddingCart] = useState(false);
 
   const [buyingNow, setBuyingNow] = useState(false);
 
   const [addingWishlist, setAddingWishlist] = useState(false);
 
-  const [isWishlisted, setIsWishlisted] = useState(false);
-
-  const [zoomPosition, setZoomPosition] = useState({
-    x: 50,
-    y: 50,
-  });
-
-  const [isZoomed, setIsZoomed] = useState(false);
-
-  const imageContainerRef = useRef<HTMLDivElement | null>(null);
+  const [saved, setSaved] = useState<Record<string, string>>({});
+  const wishlistId = saved[selectedSubProductId];
+  const isWishlisted = Boolean(wishlistId);
 
   useEffect(() => {
-    if (!selectedVariantId) {
-      return;
-    }
 
     let active = true;
 
@@ -135,23 +130,12 @@ const ProductView = () => {
         const response = await axios.get(`${API_URL}/wishlist`, {
           withCredentials: true,
         });
-        const items = response.data?.data;
-        const isVariantWishlisted =
-          Array.isArray(items) &&
-          items.some(
-            (item: { productVariant?: { id?: string }; productVariantId?: string }) =>
-              (item.productVariant?.id ?? item.productVariantId) ===
-              selectedVariantId,
-          );
 
-        if (active) {
-          setIsWishlisted(isVariantWishlisted);
-        }
+        const rows: { id: string; subProductId: string }[] = response.data.data;
+        if (active) setSaved(Object.fromEntries(rows.map(row => [row.subProductId, row.id])));
       } catch (error) {
         if (axios.isAxiosError(error) && error.response?.status === 401) {
           clearAuthSession();
-        } else {
-          console.error("Wishlist state error:", error);
         }
       }
     };
@@ -161,73 +145,56 @@ const ProductView = () => {
     return () => {
       active = false;
     };
-  }, [selectedVariantId]);
+  }, []);
 
   useEffect(() => {
     const fetchProduct = async () => {
       try {
         setLoading(true);
 
-        /*
-         * The products API is category-based:
-         * GET /products?categoryId={categoryId}
-         *
-         * We first get the product list so we can locate the requested
-         * product by its id. Once the product is found, the same response
-         * is also used to build the "You May Also Like" section.
-         *
-         * If the category id is available in the URL, use it directly.
-         * Otherwise, fall back to the normal /products request.
-         */
-        const productsResponse = await axios.get(`${API_URL}/products`, {
-          params: categoryId ? { categoryId } : undefined,
-          withCredentials: true,
-        });
-
-        const rawProducts = productsResponse.data?.data;
-
-        const allProducts: Product[] = Array.isArray(rawProducts)
-          ? rawProducts
-          : Array.isArray(rawProducts?.products)
-            ? rawProducts.products
-            : Array.isArray(rawProducts?.data)
-              ? rawProducts.data
-              : [];
-
-        const productData = allProducts.find(
-          (item: Product) => item.id === productId,
+        const productResponse = await axios.get(
+          `${API_URL}/products/${encodeURIComponent(productId)}`,
+          {
+            withCredentials: true,
+          },
         );
-
-        if (!productData) {
-          throw new Error("Product not found");
-        }
+        const productData = productResponse.data?.data as Product | undefined;
+        if (!productData?.id) throw new Error("Product not found");
 
         setProduct(productData);
+        const activeSubProducts = productData.subProducts.filter(
+          (item) => item.isActive,
+        );
+        const selectedSubProduct = activeSubProducts.find(
+          (item) => item.id === subProductIdFromUrl,
+        ) ?? activeSubProducts[0];
+        setSelectedSubProductId(selectedSubProduct?.id ?? "");
+        setSelectedVariantId(firstPackage(selectedSubProduct));
+        setQuantity(1);
 
-        const variants =
-          productData.variants ?? productData.productVariants ?? [];
+        setSelectedImage(0);
+        setProductError(null);
 
-        const defaultVariant =
-          variants.find((variant: ProductVariant) => variant.isDefault) ??
-          variants[0];
-
-        if (defaultVariant) {
-          setSelectedVariantId(defaultVariant.id);
-        } else {
-          setSelectedVariantId("");
+        try {
+          const relatedResponse = await axios.get(`${API_URL}/products`, {
+            withCredentials: true,
+          });
+          setRelatedProducts(
+            recommendations(getCatalogProducts(relatedResponse.data?.data), productData),
+          );
+        } catch {
+          setRelatedProducts([]);
         }
-
-        const related = allProducts
-          .filter(
-            (item: Product) =>
-              item.id !== productId &&
-              item.categoryId === productData.categoryId,
-          )
-          .slice(0, 4) as RelatedProduct[];
-
-        setRelatedProducts(related);
       } catch (error) {
-        console.error("Product fetch error:", error);
+        setProduct(null);
+        setRelatedProducts([]);
+        setProductError(
+          axios.isAxiosError(error) && error.response?.status === 404
+            ? "This product could not be found."
+            : error instanceof Error && error.message === "Product not found"
+              ? error.message
+              : "Unable to load product details. Please try again.",
+        );
 
         if (axios.isAxiosError(error)) {
           toast.error(
@@ -246,39 +213,48 @@ const ProductView = () => {
     if (productId) {
       fetchProduct();
     }
-  }, [productId]);
+  }, [productId, subProductIdFromUrl, productRetry]);
+
+  const activeSubProducts = useMemo(
+    () => product?.subProducts.filter((item) => item.isActive) ?? [],
+    [product],
+  );
+
+  const selectedSubProduct = useMemo(
+    () =>
+      activeSubProducts.find((item) => item.id === selectedSubProductId) ??
+      null,
+    [activeSubProducts, selectedSubProductId],
+  );
 
   const variants = useMemo(() => {
-    if (!product) {
-      return [];
-    }
-
-    return product.variants ?? product.productVariants ?? [];
-  }, [product]);
+    return (
+      selectedSubProduct?.productVariants.filter(
+        (variant) => variant.isActive,
+      ) ?? []
+    );
+  }, [selectedSubProduct]);
 
   const selectedVariant = useMemo(() => {
-    return (
-      variants.find((variant) => variant.id === selectedVariantId) ??
-      variants.find((variant) => variant.isDefault) ??
-      variants[0]
-    );
+    return variants.find((variant) => variant.id === selectedVariantId) ?? null;
   }, [variants, selectedVariantId]);
 
   const images = useMemo(() => {
-    const validImages =
-      product?.imageUrls?.filter(
-        (image) => typeof image === "string" && image.trim(),
-      ) ?? [];
+    const preview =
+      selectedSubProduct ??
+      activeSubProducts.find((option) =>
+        getTextList(option.imageUrls).some((url) => url.trim()),
+      );
+    const validImages = getTextList(preview?.imageUrls).filter((image) =>
+      image.trim(),
+    );
 
     if (validImages.length === 0) {
-      return DUMMY_IMAGES;
+      return [FALLBACK_IMAGE];
     }
 
-    // If there are fewer than 4 real images, pad with dummy images
-    const padded = [...validImages, ...DUMMY_IMAGES].slice(0, 4);
-    return padded;
-    // retrun validImages
-  }, [product]);
+    return validImages;
+  }, [selectedSubProduct, activeSubProducts]);
 
   const currentPrice = Number(selectedVariant?.price ?? 0);
 
@@ -291,26 +267,9 @@ const ProductView = () => {
 
   const totalPrice = currentPrice * quantity;
 
-  const rating = Number(product?.rating ?? 0);
+  const rating = Number(selectedSubProduct?.rating ?? 0);
 
-  const reviewCount = Number(product?.reviewCount ?? 0);
-
-  const handleMouseMove = (event: React.MouseEvent<HTMLDivElement>) => {
-    if (!imageContainerRef.current) {
-      return;
-    }
-
-    const rect = imageContainerRef.current.getBoundingClientRect();
-
-    const x = ((event.clientX - rect.left) / rect.width) * 100;
-
-    const y = ((event.clientY - rect.top) / rect.height) * 100;
-
-    setZoomPosition({
-      x: Math.max(0, Math.min(100, x)),
-      y: Math.max(0, Math.min(100, y)),
-    });
-  };
+  const reviewCount = Number(selectedSubProduct?.reviewCount ?? 0);
 
   const handleQuantityDecrease = () => {
     setQuantity((current) => Math.max(1, current - 1));
@@ -321,8 +280,12 @@ const ProductView = () => {
   };
 
   const handleAddToCart = async () => {
-    if (!selectedVariant?.id) {
+    if (!selectedVariant?.id || selectedVariant.stock <= 0) {
       toast.error("Please select a product variant.");
+      return;
+    }
+    if (quantity > selectedVariant.stock) {
+      toast.error("Please try a smaller quantity.");
       return;
     }
 
@@ -357,32 +320,27 @@ const ProductView = () => {
       // Notify other parts of the app (Navbar) to refresh cart count
       try {
         window.dispatchEvent(new Event("cartUpdated"));
-      } catch (e) {
+      } catch {
         // no-op in non-browser environments
       }
     } catch (error) {
-      console.error("Add to cart error:", error);
-
-      if (axios.isAxiosError(error)) {
-        if (error.response?.status === 401) {
-          redirectToLogin(router, action);
-          return;
-        }
-
-        toast.error(
-          error.response?.data?.message ?? "Unable to add product to cart.",
-        );
-      } else {
-        toast.error("Unable to add product to cart.");
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        redirectToLogin(router, action);
+        return;
       }
+      toast.error("Unable to add product to cart.");
     } finally {
       setAddingCart(false);
     }
   };
 
   const handleBuyNow = async () => {
-    if (!selectedVariant?.id) {
+    if (!selectedVariant?.id || selectedVariant.stock <= 0) {
       toast.error("Please select a product variant.");
+      return;
+    }
+    if (quantity > selectedVariant.stock) {
+      toast.error("Please try a smaller quantity.");
       return;
     }
 
@@ -415,44 +373,28 @@ const ProductView = () => {
       // Notify other parts of the app (Navbar) to refresh cart count
       try {
         window.dispatchEvent(new Event("cartUpdated"));
-      } catch (e) {
+      } catch {
         // no-op in non-browser environments
       }
 
       router.push("/cart");
     } catch (error) {
-      console.error("Buy now error:", error);
-
-      if (axios.isAxiosError(error)) {
-        if (error.response?.status === 401) {
-          redirectToLogin(router, action);
-          return;
-        }
-
-        toast.error(
-          error.response?.data?.message ?? "Unable to proceed with purchase.",
-        );
-      } else {
-        toast.error("Unable to proceed with purchase.");
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        redirectToLogin(router, action);
+        return;
       }
+      toast.error("Unable to proceed with purchase.");
     } finally {
       setBuyingNow(false);
     }
   };
 
   const handleWishlist = async () => {
-    if (!selectedVariant?.id) {
-      toast.error("Please select a product variant.");
-      return;
-    }
-
-    if (isWishlisted) {
-      return;
-    }
+    if (!selectedSubProduct || addingWishlist) return;
 
     const action = {
       kind: "wishlist" as const,
-      productVariantId: selectedVariant.id,
+      subProductId: selectedSubProduct.id,
       returnTo: currentReturnPath(),
     };
 
@@ -463,22 +405,21 @@ const ProductView = () => {
     try {
       setAddingWishlist(true);
 
-      await axios.post(
-        `${API_URL}/wishlist`,
-        {
-          productVariantId: selectedVariant.id,
-        },
-        {
-          withCredentials: true,
-        },
-      );
-
-      setIsWishlisted(true);
-
-      toast.success("Added to wishlist.");
+      const key = selectedSubProduct.id;
+      if (wishlistId) {
+        await axios.delete(`${API_URL}/wishlist/${wishlistId}`, { withCredentials: true });
+        setSaved(previous => {
+          const next = { ...previous };
+          delete next[key];
+          return next;
+        });
+      } else {
+        const response = await axios.post(`${API_URL}/wishlist`, { subProductId: key }, { withCredentials: true });
+        setSaved(previous => ({ ...previous, [key]: response.data.data.id }));
+      }
+      window.dispatchEvent(new Event("wishlistAdded"));
+      toast.success(wishlistId ? "Removed from wishlist." : "Added to wishlist.");
     } catch (error) {
-      console.error("Wishlist error:", error);
-
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) {
           redirectToLogin(router, action);
@@ -486,10 +427,10 @@ const ProductView = () => {
         }
 
         toast.error(
-          error.response?.data?.message ?? "Unable to add to wishlist.",
+          error.response?.data?.message ?? "Unable to update wishlist.",
         );
       } else {
-        toast.error("Unable to add to wishlist.");
+        toast.error("Unable to update wishlist.");
       }
     } finally {
       setAddingWishlist(false);
@@ -502,17 +443,25 @@ const ProductView = () => {
 
   if (!product) {
     return (
-      <main className="min-h-screen bg-[#f7f9f4]">
+      <main className="shop-page">
         <div className="mx-auto flex min-h-[60vh] max-w-7xl items-center justify-center px-4">
           <div className="text-center">
             <h1 className="text-2xl font-bold text-primary">
-              Product not found
+              {productError ?? "Product not found"}
             </h1>
+
+            <Button
+              onClick={() => setProductRetry((current) => current + 1)}
+              variant="primary"
+              className="mt-5"
+            >
+              Try Again
+            </Button>
 
             <Button
               onClick={() => router.back()}
               variant="primary"
-              className="mt-5 "
+              className="mt-2"
             >
               Go Back
             </Button>
@@ -522,544 +471,370 @@ const ProductView = () => {
     );
   }
 
+  const busy = addingCart || buyingNow || addingWishlist;
+  const wishlistLabel = isWishlisted ? "Remove from wishlist" : "Add to wishlist";
+  const subtitle = selectedSubProduct?.shortDescription?.trim();
+  const choice =
+    "min-h-12 min-w-0 rounded-xl border border-brand-border bg-white p-3 text-left text-brand-charcoal aria-pressed:bg-brand-gold/10 aria-pressed:border-brand-gold";
+  const fallback = (event: React.SyntheticEvent<HTMLImageElement>) => {
+    const image = event.currentTarget;
+    if (image.getAttribute("src") !== FALLBACK_IMAGE)
+      image.src = FALLBACK_IMAGE;
+  };
   return (
-    <main className="min-h-screen bg-[#f7f9f4]">
-      <div className="mx-auto max-w-[1450px] px-4 py-5 sm:px-6 lg:px-8">
-        {/* Breadcrumb */}
+    <main className="shop-page">
+      <div className="shop-wrap product-width pb-6">
+        <section className="grid items-start gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-12">
+          <div className="min-w-0 md:sticky md:top-6">
+            <div
+              className="group relative mx-auto aspect-[5/4] max-h-[min(68vh,46rem)] w-full overflow-hidden rounded-3xl border border-brand-border bg-white shadow-sm md:aspect-square"
 
-        <div className="mb-5 flex  items-center gap-2 overflow-hidden text-xs text-muted-foreground">
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            className="shrink-0 transition-colors hover:text-primary cursor-pointer"
-          >
-            Home
-          </button>
+            >
+              <Image
+                key={images[selectedImage]}
 
-          <FiChevronRight size={13} />
-
-          <button
-            type="button"
-            onClick={() => router.push("/categories")}
-            className="shrink-0 transition-colors hover:text-primary cursor-pointer"
-          >
-            Categories
-          </button>
-
-          <FiChevronRight size={13} />
-
-          <span className="shrink-0">
-            {product.category?.name ?? "Product"}
-          </span>
-
-          <FiChevronRight size={13} />
-
-          <span className="truncate font-medium text-primary">
-            {product.name}
-          </span>
-        </div>
-
-        {/* Main Product Section */}
-
-        <section className="grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(400px,0.95fr)] xl:gap-12">
-          {/* Gallery */}
-
-          <div className="min-w-0">
-            <div className="grid gap-4 sm:grid-cols-[82px_minmax(0,1fr)]">
-              {/* Thumbnails */}
-
-              <div className="order-2 flex gap-3 overflow-x-auto sm:order-1 sm:flex-col">
-                {images.map((image, index) => (
+                src={images[selectedImage]}
+                alt={[product.name, selectedSubProduct?.name]
+                  .filter(Boolean)
+                  .join(" · ")}
+                fill
+                unoptimized
+                priority
+                onError={fallback}
+                className="shop-enter object-contain"
+              />
+              {images.length > 1 && (
+                <>
+                  {[-1, 1].map((step) => (
+                    <button
+                      key={step}
+                      type="button"
+                      aria-label={step < 0 ? "Previous image" : "Next image"}
+                      onClick={() =>
+                        setSelectedImage(
+                          (i) => (i + step + images.length) % images.length,
+                        )
+                      }
+                      className={`absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-forest shadow-sm ${step < 0 ? "left-2" : "right-2"}`}
+                    >
+                      {step < 0 ? (
+                        <ChevronLeft size={20} />
+                      ) : (
+                        <ChevronRight size={20} />
+                      )}
+                    </button>
+                  ))}
+                  <span className="absolute bottom-3 right-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold tabular-nums">
+                    {selectedImage + 1} / {images.length}
+                  </span>
+                </>
+              )}
+            </div>
+            {images.length > 1 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {images.map((src, i) => (
                   <button
-                    key={`${image}-${index}`}
+                    key={src + i}
                     type="button"
-                    onClick={() => setSelectedImage(index)}
-                    className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-white transition-all sm:h-[76px] sm:w-[76px] ${
-                      selectedImage === index
-                        ? "border-primary shadow-[0_5px_20px_rgba(23,59,27,0.12)]"
-                        : "border-[#dfe6da] hover:border-primary/40"
-                    }`}
+                    aria-label={`Show image ${i + 1}`}
+                    aria-pressed={selectedImage === i}
+                    onClick={() => setSelectedImage(i)}
+                    className="relative aspect-square w-[min(17%,5rem)] overflow-hidden rounded-xl bg-white"
                   >
-                    <img
-                      src={image}
-                      alt={`${product.name} ${index + 1}`}
-                      className="h-full w-full object-cover"
-                      onError={(event) => {
-                        const imageElement = event.currentTarget;
-
-                        if (imageElement.dataset.fallback === "true") {
-                          return;
-                        }
-
-                        imageElement.dataset.fallback = "true";
-                        imageElement.src = FALLBACK_IMAGE;
-                      }}
+                    <Image
+                      src={src}
+                      fill
+                      unoptimized
+                      alt=""
+                      onError={fallback}
+                      className="object-cover"
                     />
-
-                    {selectedImage === index && (
-                      <span className="absolute inset-x-2 bottom-1 h-0.5 rounded-full bg-primary" />
-                    )}
                   </button>
                 ))}
               </div>
-
-              {/* Main Image */}
-
-              <div
-                ref={imageContainerRef}
-                onMouseMove={handleMouseMove}
-                onMouseEnter={() => setIsZoomed(true)}
-                onMouseLeave={() => setIsZoomed(false)}
-                className="group relative order-1 aspect-square overflow-hidden rounded-[28px] border border-[#e0e6dc] bg-[#f1e9dd] shadow-[0_15px_45px_rgba(23,59,27,0.07)] sm:order-2"
-              >
-                {/* Badge */}
-
-                {product.badges?.[0] && (
-                  <span className="absolute left-5 top-5 z-20 rounded-lg bg-primary px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
-                    {product.badges[0].replace(/_/g, " ")}
-                  </span>
-                )}
-
-                {/* Discount */}
-
-                {discount > 0 && (
-                  <span className="absolute bottom-5 left-5 z-20 rounded-full border border-[#dfe6da] bg-white/95 px-3 py-1.5 text-xs font-bold text-primary shadow-md">
-                    {discount}% OFF
-                  </span>
-                )}
-
-                {/* Wishlist */}
-
-                <button
-                  type="button"
-                  onClick={handleWishlist}
-                  disabled={addingWishlist || isWishlisted}
-                  className="absolute right-5 top-5 z-20 flex h-11 w-11 items-center justify-center rounded-full border border-[#dfe6da] bg-white/95 text-primary shadow-md transition-all hover:scale-105 hover:border-primary hover:text-primary disabled:cursor-not-allowed"
-                >
-                  <FiHeart
-                    size={20}
-                    className={
-                      isWishlisted
-                        ? "fill-primary text-primary"
-                        : addingWishlist
-                          ? "animate-pulse"
-                          : ""
-                    }
-                  />
-                </button>
-
-                {/* Zoom Image */}
-
-                <img
-                  src={images[selectedImage]}
-                  alt={product.name}
-                  className="h-full w-full object-contain transition-transform duration-300 ease-out"
-                  style={{
-                    transform: isZoomed ? "scale(1.65)" : "scale(1)",
-                    transformOrigin: `${zoomPosition.x}% ${zoomPosition.y}%`,
-                  }}
-                  onError={(event) => {
-                    const imageElement = event.currentTarget;
-
-                    if (imageElement.dataset.fallback === "true") {
-                      return;
-                    }
-
-                    imageElement.dataset.fallback = "true";
-                    imageElement.src = FALLBACK_IMAGE;
-                  }}
-                />
-
-                {/* Desktop zoom hint */}
-
-                <div className="pointer-events-none absolute bottom-4 right-4 hidden rounded-full border border-white/60 bg-white/80 px-3 py-1.5 text-[10px] font-medium text-[#657267] opacity-0 backdrop-blur-sm transition-opacity duration-300 group-hover:opacity-100 lg:block">
-                  Move cursor to zoom
-                </div>
-
-                {/* Image Navigation */}
-
-                {images.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedImage((current) =>
-                          current === 0 ? images.length - 1 : current - 1,
-                        )
-                      }
-                      className="absolute left-4 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#dfe6da] bg-white/95 text-primary shadow-md transition-all hover:scale-105"
-                    >
-                      <FiChevronLeft size={20} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSelectedImage((current) =>
-                          current === images.length - 1 ? 0 : current + 1,
-                        )
-                      }
-                      className="absolute right-4 top-1/2 z-20 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-[#dfe6da] bg-white/95 text-primary shadow-md transition-all hover:scale-105"
-                    >
-                      <FiChevronRight size={20} />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
+            )}
           </div>
+          <div className="min-w-0">
+            <nav
+              aria-label="Breadcrumb"
+              className="mb-3 flex flex-wrap items-center gap-2 text-sm font-medium text-brand-forest"
+            >
+              <Link href="/home">Home</Link>
+              <ChevronRight size={14} />
+              <Link href="/categories">Categories</Link>
+              {product.category?.name && (
+                <>
+                  <ChevronRight size={14} />
+                  <Link href={"/categories?categoryId=" + product.categoryId}>
+                    {product.category.name}
+                  </Link>
+                </>
+              )}
+            </nav>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <h1 className="shop-title min-w-0 flex-1 [overflow-wrap:anywhere]">{product.name}</h1>
+              {selectedSubProduct && (
+                <TooltipProvider delayDuration={200}>
+                  <Tooltip label={wishlistLabel}>
+                    <button
+                      type="button"
+                      aria-label={wishlistLabel}
+                      aria-pressed={isWishlisted}
+                      disabled={busy}
+                      onClick={handleWishlist}
+                      className="grid size-12 shrink-0 place-items-center text-brand-forest"
+                    >
+                      <Heart
+                        size={32}
+                        strokeWidth={1.8}
+                        className="fill-current"
+                        fillOpacity={isWishlisted ? 1 : 0}
+                      />
+                    </button>
+                  </Tooltip>
+                </TooltipProvider>
+              )}
+            </div>
+            {subtitle && subtitle !== selectedSubProduct?.description?.trim() && (
+              <p className="mt-2 text-base leading-6 text-brand-charcoal/80">
+                {subtitle}
+              </p>
+            )}
+            {rating > 0 && reviewCount > 0 && (
+              <p className="mt-2 flex items-center gap-2 text-sm">
+                <Star size={17} className="fill-brand-gold text-brand-gold" />
+                <strong>{rating.toFixed(1)}</strong>
+                {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
+              </p>
+            )}
+            <fieldset
+              disabled={busy}
+              className="mt-5 min-w-0 border-t border-brand-border"
+            >
+              <legend className="pr-4 font-bold">Choose an option</legend>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
+                {activeSubProducts.map((option) => {
+                  const active = selectedSubProductId === option.id;
+                  const photo = getTextList(option.imageUrls)[0];
+                  return (
+                    <button
+                      type="button"
+                      key={option.id}
+                      aria-pressed={active}
+                      className={
+                        choice +
+                        " flex items-center gap-2 text-sm font-semibold sm:text-base"
+                      }
+                      onClick={() => {
+                        if (active) return;
+                        setSelectedSubProductId(option.id);
+                        setSelectedVariantId(firstPackage(option));
+                        setSelectedImage(0);
+                        setQuantity(1);
 
-          {/* Product Information */}
-
-          <div className="flex min-w-0 flex-col">
-            <div>
-              <h1 className="max-w-2xl text-3xl font-bold leading-tight tracking-tight text-[#101610] sm:text-4xl xl:text-[42px]">
-                {product.name}
-              </h1>
-
-              {/* Rating */}
-
-              <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-                <div className="flex items-center gap-1.5">
-                  <FaStar className="text-[#e8ad1c]" size={15} />
-
-                  <span className="font-bold text-primary">
-                    {rating.toFixed(1)}
-                  </span>
-
-                  <span className="text-muted-foreground">
-                    ({reviewCount} Reviews)
-                  </span>
-                </div>
-
-                {selectedVariant?.name && (
-                  <>
-                    <span className="h-4 w-px bg-[#dfe6da]" />
-
-                    <span className="text-muted-foreground">
-                      {selectedVariant.name}
-                    </span>
-                  </>
-                )}
+                      }}
+                    >
+                      {photo && (
+                        <Image
+                          src={photo}
+                          width={42}
+                          height={42}
+                          alt=""
+                          unoptimized
+                          onError={fallback}
+                          className="size-9 shrink-0 rounded-lg object-cover sm:size-11"
+                        />
+                      )}
+                      <span className="min-w-0 flex-1">{option.name}</span>
+                      {active && (
+                        <CheckCircle2 aria-hidden="true" size={17} className="shrink-0 text-brand-forest" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-
-              {/* Tags */}
-
-              {product.tags && product.tags.length > 0 && (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {product.tags.slice(0, 5).map((tag) => (
+              {!activeSubProducts.length && <p>No active options available.</p>}
+            </fieldset>
+            {selectedSubProduct && (
+              <div key={selectedSubProduct.id} className="shop-enter">
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {Array.from(
+                    new Set([
+                      ...getTextList(selectedSubProduct.badges),
+                      ...getTextList(selectedSubProduct.tags),
+                    ]),
+                  ).map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-md border border-[#d9e5d4] bg-[#f4f8f1] px-2.5 py-1 text-[11px] font-semibold text-[#315c37]"
+                      className="rounded-full border border-brand-forest/15 bg-accent px-3.5 py-1.5 text-sm font-semibold text-brand-forest"
                     >
-                      {tag.replace(/_/g, " ")}
+                      {tag.replaceAll("_", " ")}
                     </span>
                   ))}
                 </div>
-              )}
-
-              {/* Price */}
-
-              <div className="mt-6 flex flex-wrap items-end gap-3">
-                <span className="text-3xl font-bold tracking-tight text-primary">
-                  ₹{currentPrice}
-                </span>
-
-                {currentMrp > currentPrice && (
-                  <span className="mb-1 text-base text-muted-foreground line-through">
-                    ₹{currentMrp}
-                  </span>
-                )}
-
-                {discount > 0 && (
-                  <span className="mb-1 rounded-md bg-[#eaf5e6] px-2 py-1 text-xs font-bold text-primary">
-                    Save {discount}%
-                  </span>
-                )}
-
-                <span className="mb-1 text-xs text-muted-foreground">
-                  Inclusive of all taxes
-                </span>
-              </div>
-
-              {/* Short Description */}
-
-              {product.shortDescription && (
-                <p className="mt-4 max-w-xl text-sm leading-6 text-muted-foreground">
-                  {product.shortDescription}
-                </p>
-              )}
-            </div>
-
-            {/* Benefits */}
-
-            {product.benefits && product.benefits.length > 0 && (
-              <div className="mt-6">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-primary">Benefits</h3>
-
-                  {product.benefits.length > 5 && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("description")}
-                      className="text-xs font-semibold text-primary"
-                    >
-                      See all
-                    </button>
-                  )}
-                </div>
-
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {product.benefits.slice(0, 6).map((benefit) => (
-                    <div
-                      key={benefit}
-                      className="rounded-xl border border-[#dfe6da] bg-white p-3"
-                    >
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#edf4e9]">
-                        <FiCheck size={14} className="text-primary" />
-                      </div>
-
-                      <p className="mt-2 line-clamp-2 text-xs font-medium leading-5 text-[#315238]">
-                        {benefit}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Variants */}
-
-            {variants.length > 0 && (
-              <div className="mt-6">
-                <div className="mb-3 flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-primary">
-                    Select Size
-                  </h3>
-
-                  <span className="text-xs text-muted-foreground">
-                    {variants.length} options
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  {variants.map((variant) => {
-                    const active = variant.id === selectedVariant?.id;
-
-                    return (
+                <fieldset disabled={busy} hidden={!variants.length} className="mt-5 min-w-0">
+                  <legend className="font-bold">Select package size</legend>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {variants.map((variant) => (
                       <button
-                        key={variant.id}
                         type="button"
+                        key={variant.id}
+                        aria-pressed={selectedVariantId === variant.id}
+                        className={choice}
+                        disabled={variant.stock <= 0}
                         onClick={() => {
+                          if (selectedVariantId === variant.id) return;
                           setSelectedVariantId(variant.id);
                           setQuantity(1);
+
                         }}
-                        className={`rounded-xl border px-4 py-2.5 text-left transition-all ${
-                          active
-                            ? "border-primary bg-[#edf4e9] text-primary shadow-sm"
-                            : "border-[#dfe6da] bg-white text-[#315238] hover:border-primary/50"
-                        }`}
                       >
-                        <p className="text-xs font-bold">{variant.name}</p>
-
-                        <p className="mt-0.5 text-[11px]">
-                          ₹{Number(variant.price)}
-                        </p>
+                        <span className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                          {formatPackageSize(variant)}
+                          <span className="text-sm font-semibold text-brand-forest">
+                            ₹{Number(variant.price)}
+                          </span>
+                        </span>
+                        {!/^\d+(?:\.\d+)?\s*k?g$/i.test(variant.name.trim()) && (
+                          <span className="block text-sm">{variant.name}</span>
+                        )}
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Quantity + Actions */}
-
-            <div className="mt-7 border-t border-[#e1e7dd] pt-6">
-              <p className="mb-3 text-sm font-bold text-primary">Quantity</p>
-
-              <div className="flex flex-col gap-3 sm:flex-row">
-                <div className="flex h-12 w-full items-center justify-between rounded-xl border border-[#dfe6da] bg-white sm:w-[130px]">
-                  <Button
-                    onClick={handleQuantityDecrease}
-                    disabled={quantity <= 1}
-                    variant="primary"
-                    // className="flex h-full w-10 items-center justify-center text-primary transition-colors hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                    ))}
+                  </div>
+                </fieldset>
+                {selectedVariant && (
+                  <div
+                    key={selectedVariant.id}
+                    className="shop-enter mt-5 rounded-2xl border border-brand-border bg-white p-4 shadow-sm sm:p-5"
                   >
-                    <FiMinus size={16} />
-                  </Button>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      <div className="flex flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                        <strong className="text-2xl lg:text-3xl tracking-tight text-brand-forest">
+                          ₹{currentPrice}
+                        </strong>
+                        {currentMrp > currentPrice && (
+                          <del className="text-sm text-brand-charcoal/75">
+                            MRP ₹{currentMrp}
+                          </del>
+                        )}
+                        {discount > 0 && (
+                          <span className="rounded-full bg-accent px-2 py-1 text-xs font-bold text-brand-forest">
+                            {discount}% off
+                          </span>
+                        )}
+                      </div>
 
-                  <span className="text-sm font-bold text-primary">
-                    {quantity}
-                  </span>
+                      {selectedVariant.stock > 0 && (
+                        <div className="flex shrink-0 items-center rounded-xl bg-brand-cream">
+                          <button
+                            aria-label="Decrease quantity"
+                            disabled={busy || quantity <= 1}
+                            className="grid size-11 place-items-center"
+                            onClick={handleQuantityDecrease}
+                          >
+                            <Minus size={16} />
+                          </button>
+                          <span className="min-w-6 text-center font-bold">
+                            {quantity}
+                          </span>
+                          <button
+                            aria-label="Increase quantity"
+                            disabled={busy || quantity >= selectedVariant.stock}
+                            className="grid size-11 place-items-center"
+                            onClick={handleQuantityIncrease}
+                          >
+                            <Plus size={16} />
+                          </button>
+                        </div>
+                      )}
 
-                  <Button
-                    onClick={handleQuantityIncrease}
-                    variant="primary"
-                    // className="flex h-full w-10 items-center justify-center text-primary transition-colors hover:text-primary"
-                  >
-                    <FiPlus size={16} />
-                  </Button>
-                </div>
-
-                <Button
-                  onClick={handleAddToCart}
-                  disabled={addingCart || buyingNow}
-                  variant="primary"
-                  className="flex h-12 sm:flex-1  items-center justify-center gap-2  px-5 text-sm font-bold  disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <FiShoppingCart size={18} />
-
-                  {addingCart ? "Adding..." : "Add to Cart"}
-                </Button>
-
-                <Button
-                  onClick={handleBuyNow}
-                  disabled={addingCart || buyingNow}
-                  variant="outline"
-                  className="flex h-12 sm:flex-1 items-center justify-center gap-2  px-5 text-sm font-bold  disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <FiZap size={17} />
-
-                  {buyingNow ? "Please wait..." : "Buy Now"}
-                </Button>
+                    </div>
+                    {selectedVariant.stock > 0 && (
+                      <>
+                        <div className="mt-4 grid gap-2 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
+                          <Button
+                            variant="gold"
+                            className="h-12 font-bold"
+                            disabled={busy || quantity > selectedVariant.stock}
+                            onClick={handleAddToCart}
+                          >
+                            <ShoppingCart size={18} />
+                            {addingCart ? "Adding..." : "Add to Cart"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="h-12 font-bold text-brand-forest"
+                            disabled={busy || quantity > selectedVariant.stock}
+                            onClick={handleBuyNow}
+                          >
+                            {buyingNow ? "Please wait..." : "Buy Now"}
+                          </Button>
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                          <span className="flex items-center gap-2">
+                            <Banknote size={17} className="text-brand-forest" />
+                            Cash on delivery
+                          </span>
+                          <strong>
+                            Total ₹{Number(totalPrice.toFixed(2))}
+                          </strong>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+                <ProductInformation option={selectedSubProduct} />
               </div>
-
-              {/* Price summary */}
-
-              <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                  {quantity} × ₹{currentPrice}
-                </span>
-
-                <span className="font-bold text-primary">
-                  Total ₹{totalPrice}
-                </span>
-              </div>
-            </div>
-
-            {/* Trust Features */}
-
-            <div className="mt-6 grid grid-cols-2 gap-2 rounded-2xl border border-[#dfe6da] bg-white p-3 sm:grid-cols-4">
-              <TrustFeature
-                icon={FaLeaf}
-                title="Natural"
-                subtitle="Ingredients"
-              />
-
-              <TrustFeature
-                icon={FaFlask}
-                title="No"
-                subtitle="Preservatives"
-              />
-
-              <TrustFeature
-                icon={FaShieldAlt}
-                title="Made in"
-                subtitle="India"
-              />
-
-              <TrustFeature
-                icon={FaHeart}
-                title="Healthy"
-                subtitle="Nutrition"
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* Details */}
-
-        <section className="mt-12 overflow-hidden rounded-3xl border border-[#dfe6da] bg-white shadow-[0_10px_35px_rgba(23,59,27,0.04)]">
-          {/* Tabs */}
-
-          <div className="overflow-x-auto border-b border-[#e5e9e1]">
-            <div className="flex min-w-max">
-              <ProductTab
-                active={activeTab === "description"}
-                onClick={() => setActiveTab("description")}
-                icon={FaLeaf}
-                label="Description"
-              />
-
-              <ProductTab
-                active={activeTab === "ingredients"}
-                onClick={() => setActiveTab("ingredients")}
-                icon={FaFlask}
-                label="Ingredients"
-              />
-
-              <ProductTab
-                active={activeTab === "nutrition"}
-                onClick={() => setActiveTab("nutrition")}
-                icon={FaShieldAlt}
-                label="Nutrition Facts"
-              />
-
-              <ProductTab
-                active={activeTab === "how-to-use"}
-                onClick={() => setActiveTab("how-to-use")}
-                icon={FiZap}
-                label="How To Use"
-              />
-            </div>
-          </div>
-
-          <div className="p-5 sm:p-8">
-            {activeTab === "description" && (
-              <DescriptionContent product={product} />
-            )}
-
-            {activeTab === "ingredients" && (
-              <IngredientsContent product={product} />
-            )}
-
-            {activeTab === "nutrition" && (
-              <NutritionContent product={product} />
-            )}
-
-            {activeTab === "how-to-use" && (
-              <HowToUseContent product={product} />
             )}
           </div>
         </section>
-
         {/* You May Also Like */}
 
         {relatedProducts.length > 0 && (
-          <section className="mt-12">
-            <div className="flex items-end justify-between">
+          <section aria-labelledby="recommendations-title" className="mt-8">
+            <div className="flex items-end justify-between gap-2">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
                   You May Also Like
                 </p>
-
-                <h2 className="mt-1 text-2xl font-bold text-primary sm:text-3xl">
+                <h2 id="recommendations-title" className="mt-1 text-xl font-bold text-primary sm:text-3xl">
                   More from ProteinBay
                 </h2>
               </div>
-
-              <button
-                type="button"
-                onClick={() => router.push("/categories")}
-                className="hidden items-center gap-2 text-sm font-semibold text-primary sm:flex"
-              >
-                View all
-                <FiArrowLeft className="rotate-180" size={16} />
-              </button>
+              <Link href="/categories" className="flex shrink-0 items-center gap-2 text-sm font-semibold text-primary">
+                View all <ArrowRight size={16} />
+              </Link>
             </div>
 
-            <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {relatedProducts.map((item) => (
-                <RelatedProductCard
-                  key={item.id}
-                  product={item}
-                  onClick={() =>
-                    router.push(
-                      `/products/${item.id}?categoryId=${item.categoryId ?? product.categoryId ?? ""}`,
-                    )
-                  }
-                />
-              ))}
+            <div className="mt-4 grid snap-x auto-cols-[80%] grid-flow-col gap-4 overflow-x-auto pb-1 sm:auto-cols-[42%] md:auto-cols-[34%] lg:grid-flow-row lg:grid-cols-4 lg:overflow-visible">
+              {relatedProducts.map(item => {
+                const discount = item.mrp > item.price
+                  ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
+                  : 0;
+
+                return (
+                  <Link key={item.id} href={`/products/${item.id}`} className="product-tile snap-start">
+                    <div className="relative aspect-[5/4] overflow-hidden bg-brand-cream">
+                      <Image fill unoptimized src={item.image} alt="" onError={fallback} className="object-cover" />
+                      {discount > 0 && (
+                        <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-primary shadow-sm">
+                          {discount}% OFF
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-4 py-3">
+                      <h3 className="line-clamp-1 text-sm font-bold text-primary">{item.name}</h3>
+                      <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{item.description}</p>
+                      <div className="mt-2">
+                        <span className="text-sm font-bold text-primary">₹{item.price}</span>
+                        {item.mrp > item.price && (
+                          <del className="ml-2 text-xs text-muted-foreground">₹{item.mrp}</del>
+                        )}
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </section>
         )}
@@ -1069,439 +844,81 @@ const ProductView = () => {
 };
 
 export default ProductView;
-
-/* =========================================================
-   TRUST FEATURE
-========================================================= */
-
-interface TrustFeatureProps {
-  icon: React.ElementType;
-  title: string;
-  subtitle: string;
-}
-
-const TrustFeature = ({ icon: Icon, title, subtitle }: TrustFeatureProps) => {
+function ProductInformation({ option }: { option: CatalogSubProduct }) {
+  const facts = option.nutritionFacts;
+  const nutrition =
+    facts && typeof facts === "object" && !Array.isArray(facts)
+      ? Object.entries(facts).filter(
+          ([, v]) =>
+            typeof v === "number" || (typeof v === "string" && v.trim()),
+        )
+      : [];
+  const sections = [
+    {
+      title: "Description",
+      icon: FileText,
+      items: getTextList(option.description),
+    },
+    {
+      title: "Ingredients",
+      icon: Leaf,
+      items: getTextList(option.ingredients),
+    },
+    { title: "Benefits", icon: Heart, items: getTextList(option.benefits) },
+    {
+      title: "Nutrition facts",
+      icon: ChartColumn,
+      items: nutrition.map(([key, value]) => key + " · " + value),
+    },
+    {
+      title: "How to use",
+      icon: ListOrdered,
+      items: getTextList(option.howToUse),
+    },
+    {
+      title: "Storage information",
+      icon: Package,
+      items: getTextList(option.storageInformation),
+    },
+  ].filter((section) => section.items.length);
+  if (!sections.length) return null;
   return (
-    <div className="flex items-center justify-center gap-2 border-b border-[#edf0eb] py-2 last:border-0 sm:border-b-0 sm:border-r sm:last:border-r-0">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#edf4e9]">
-        <Icon size={14} className="text-primary" />
-      </div>
-
-      <div>
-        <p className="text-[10px] font-bold text-primary">{title}</p>
-
-        <p className="text-[9px] text-muted-foreground">{subtitle}</p>
-      </div>
-    </div>
-  );
-};
-
-/* =========================================================
-   PRODUCT TAB
-========================================================= */
-
-interface ProductTabProps {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ElementType;
-  label: string;
-}
-
-const ProductTab = ({
-  active,
-  onClick,
-  icon: Icon,
-  label,
-}: ProductTabProps) => {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`relative flex items-center gap-2 px-5 py-4 text-xs font-semibold transition-colors sm:px-7 sm:text-sm ${
-        active ? "text-primary" : "text-muted-foreground hover:text-primary"
-      }`}
-    >
-      <Icon size={15} />
-      {label}
-      {active && (
-        <span className="absolute bottom-0 left-4 right-4 h-0.5 rounded-full bg-primary sm:left-6 sm:right-6" />
-      )}
-    </button>
-  );
-};
-
-/* =========================================================
-   DESCRIPTION
-========================================================= */
-
-const DescriptionContent = ({ product }: { product: Product }) => {
-  const benefits = product.benefits ?? [];
-
-  return (
-    <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-      <div>
-        <h3 className="text-lg font-bold text-primary">About this product</h3>
-
-        <p className="mt-4 text-sm leading-7 text-muted-foreground">
-          {product.longDescription ??
-            product.shortDescription ??
-            "A thoughtfully crafted nutrition product made with quality ingredients."}
-        </p>
-
-        {benefits.length > 0 && (
-          <div className="mt-5 space-y-3">
-            {benefits.map((benefit) => (
-              <div
-                key={benefit}
-                className="flex items-start gap-3 text-sm text-[#315238]"
-              >
-                <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#edf4e9]">
-                  <FiCheck size={12} className="text-primary" />
-                </div>
-
-                <span>{benefit}</span>
-              </div>
+    <div className="mt-6 divide-y divide-brand-border border-y border-brand-border">
+      {sections.map(({ title, icon: Icon, items }) => (
+        <details key={title} className="group product-info" open>
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-md py-3 font-semibold [&::-webkit-details-marker]:hidden">
+            <Icon size={18} className="text-brand-forest" />
+            {title}
+            <ChevronDown
+              size={17}
+              className="ml-auto motion-safe:transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <div className="shop-enter space-y-1 pb-4 pl-8 text-sm leading-6">
+            {items.map((item, index) => (
+              <p key={index} className="whitespace-pre-line">
+                {title === "How to use" && index + 1 + ". "}
+                {item}
+              </p>
             ))}
           </div>
-        )}
-      </div>
-
-      <div className="rounded-2xl border border-[#dfe6da] bg-[#f7f9f4] p-6">
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary">
-          Perfect For
-        </p>
-
-        <div className="mt-5 grid grid-cols-2 gap-4">
-          <PerfectFor
-            icon={FaHeart}
-            label="Healthy"
-            description="Daily nutrition"
-          />
-
-          <PerfectFor
-            icon={FaLeaf}
-            label="Natural"
-            description="Clean ingredients"
-          />
-
-          <PerfectFor
-            icon={FaShieldAlt}
-            label="Active"
-            description="Fitness lifestyle"
-          />
-
-          <PerfectFor
-            icon={FaZapIcon}
-            label="Everyday"
-            description="Easy snacking"
-          />
-        </div>
-      </div>
+        </details>
+      ))}
     </div>
   );
-};
-
-/* =========================================================
-   INGREDIENTS
-========================================================= */
-
-const IngredientsContent = ({ product }: { product: Product }) => {
-  const ingredients = product.ingredients ?? [];
-
-  return (
-    <div>
-      <h3 className="text-lg font-bold text-primary">Ingredients</h3>
-
-      {ingredients.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          Ingredient information will be available soon.
-        </p>
-      ) : (
-        <div className="mt-5 flex flex-wrap gap-3">
-          {ingredients.map((ingredient) => (
-            <div
-              key={ingredient}
-              className="flex items-center gap-2 rounded-xl border border-[#dfe6da] bg-[#f7f9f4] px-4 py-3"
-            >
-              <FaLeaf size={13} className="text-primary" />
-
-              <span className="text-sm font-medium text-[#315238]">
-                {ingredient}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
-/* =========================================================
-   NUTRITION
-========================================================= */
-
-const NutritionContent = ({ product }: { product: Product }) => {
-  const nutrition = product.nutritionFacts;
-
-  if (!nutrition) {
-    return (
-      <div>
-        <h3 className="text-lg font-bold text-primary">Nutrition Facts</h3>
-
-        <p className="mt-4 text-sm text-muted-foreground">
-          Nutrition information will be available soon.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <h3 className="text-lg font-bold text-primary">Nutrition Facts</h3>
-
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {Object.entries(nutrition).map(([key, value]) => (
-          <div
-            key={key}
-            className="rounded-xl border border-[#dfe6da] bg-[#f7f9f4] p-4"
-          >
-            <p className="text-xs capitalize text-muted-foreground">
-              {key.replace(/([A-Z])/g, " $1")}
-            </p>
-
-            <p className="mt-1 text-base font-bold text-primary">
-              {String(value)}
-            </p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
-/* =========================================================
-   HOW TO USE
-========================================================= */
-
-const HowToUseContent = ({ product }: { product: Product }) => {
-  const howToUse = product.howToUse;
-
-  let instructions: string[] = [];
-
-  if (Array.isArray(howToUse)) {
-    instructions = howToUse;
-  } else if (typeof howToUse === "string") {
-    instructions = [howToUse];
-  }
-
-  return (
-    <div>
-      <h3 className="text-lg font-bold text-primary">How To Use</h3>
-
-      {instructions.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">
-          Usage instructions will be available soon.
-        </p>
-      ) : (
-        <div className="mt-5 space-y-4">
-          {instructions.map((instruction, index) => (
-            <div
-              key={`${instruction}-${index}`}
-              className="flex items-start gap-4"
-            >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#edf4e9] text-xs font-bold text-primary">
-                {index + 1}
-              </div>
-
-              <p className="pt-1 text-sm leading-6 text-muted-foreground">
-                {instruction}
-              </p>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
-/* =========================================================
-   PERFECT FOR
-========================================================= */
-
-interface PerfectForProps {
-  icon: React.ElementType;
-  label: string;
-  description: string;
 }
 
-const PerfectFor = ({ icon: Icon, label, description }: PerfectForProps) => {
+function ProductPageSkeleton() {
   return (
-    <div className="text-center">
-      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#dfe6da] bg-white shadow-sm">
-        <Icon size={18} className="text-primary" />
-      </div>
-
-      <p className="mt-2 text-xs font-bold text-primary">{label}</p>
-
-      <p className="mt-1 text-[10px] text-muted-foreground">{description}</p>
-    </div>
-  );
-};
-
-/* =========================================================
-   RELATED PRODUCT
-========================================================= */
-
-interface RelatedProductCardProps {
-  product: RelatedProduct;
-  onClick: () => void;
-}
-
-const RelatedProductCard = ({ product, onClick }: RelatedProductCardProps) => {
-  const variants = product.variants ?? product.productVariants ?? [];
-
-  const variant = variants.find((item) => item.isDefault) ?? variants[0];
-
-  const price = Number(variant?.price ?? 0);
-
-  const mrp = Number(variant?.mrp ?? price);
-
-  const discount = mrp > price ? Math.round(((mrp - price) / mrp) * 100) : 0;
-
-  const image =
-    product.imageUrls?.[0] && !product.imageUrls[0].includes("test.com")
-      ? product.imageUrls[0]
-      : FALLBACK_IMAGE;
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group overflow-hidden rounded-2xl border border-[#dfe6da] bg-white text-left shadow-[0_5px_20px_rgba(23,59,27,0.04)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_15px_35px_rgba(23,59,27,0.09)]"
-    >
-      <div className="relative aspect-square overflow-hidden bg-[#f1e9dd]">
-        {discount > 0 && (
-          <span className="absolute bottom-3 left-3 z-10 rounded-full bg-white/95 px-2.5 py-1 text-[10px] font-bold text-primary shadow-sm">
-            {discount}% OFF
-          </span>
-        )}
-
-        <img
-          src={image}
-          alt={product.name}
-          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-          onError={(event) => {
-            const imageElement = event.currentTarget;
-
-            if (imageElement.dataset.fallback === "true") {
-              return;
-            }
-
-            imageElement.dataset.fallback = "true";
-            imageElement.src = FALLBACK_IMAGE;
-          }}
-        />
-      </div>
-
-      <div className="p-4">
-        <h3 className="line-clamp-1 text-sm font-bold text-primary">
-          {product.name}
-        </h3>
-
-        <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
-          {product.shortDescription}
-        </p>
-
-        <div className="mt-3 flex items-center justify-between">
-          <div>
-            <span className="text-sm font-bold text-primary">₹{price}</span>
-
-            {mrp > price && (
-              <span className="ml-2 text-xs text-muted-foreground line-through">
-                ₹{mrp}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1 text-[10px] text-[#e8ad1c]">
-            <FaStar />
-
-            <span className="text-muted-foreground">
-              {Number(product.rating ?? 0).toFixed(1)}
-            </span>
-          </div>
+    <main className="shop-page">
+      <div className="shop-wrap grid product-width gap-6 md:grid-cols-2">
+        <Skeleton className="aspect-[5/4] max-h-[32rem] rounded-3xl" />
+        <div className="space-y-5">
+          <Skeleton className="h-6 w-40" />
+          <Skeleton className="h-12 w-3/4" />
+          <Skeleton className="h-24 rounded-2xl" />
         </div>
-      </div>
-    </button>
-  );
-};
-
-/* =========================================================
-   SKELETON
-========================================================= */
-
-const ProductPageSkeleton = () => {
-  return (
-    <main className="min-h-screen bg-[#f7f9f4]">
-      <div className="mx-auto max-w-[1450px] px-4 py-6 sm:px-6 lg:px-8">
-        <Skeleton className="h-4 w-72" />
-
-        <div className="mt-6 grid gap-8 lg:grid-cols-2">
-          <div className="grid gap-4 sm:grid-cols-[82px_1fr]">
-            <div className="order-2 flex gap-3 sm:order-1 sm:flex-col">
-              {[1, 2, 3, 4].map((item) => (
-                <Skeleton
-                  key={item}
-                  className="h-20 w-20 shrink-0 rounded-xl"
-                />
-              ))}
-            </div>
-
-            <Skeleton className="aspect-square rounded-[28px] sm:order-2" />
-          </div>
-
-          <div className="space-y-4">
-            <Skeleton className="h-10 w-4/5" />
-
-            <Skeleton className="h-5 w-1/2" />
-
-            <Skeleton className="h-8 w-32" />
-
-            <Skeleton className="h-16 w-full" />
-
-            <div className="grid grid-cols-3 gap-2">
-              {[1, 2, 3].map((item) => (
-                <Skeleton key={item} className="h-20 rounded-xl" />
-              ))}
-            </div>
-
-            <Skeleton className="h-14 w-full rounded-xl" />
-
-            <div className="flex gap-3">
-              <Skeleton className="h-12 w-32 rounded-xl" />
-
-              <Skeleton className="h-12 flex-1 rounded-xl" />
-
-              <Skeleton className="h-12 flex-1 rounded-xl" />
-            </div>
-
-            <Skeleton className="h-24 rounded-2xl" />
-          </div>
-        </div>
-
-        <Skeleton className="mt-12 h-64 rounded-3xl" />
-
-        <Skeleton className="mt-12 h-72 rounded-3xl" />
       </div>
     </main>
   );
-};
-
-/*
- * Small wrapper component so we can use the same Zap icon
- * through the PerfectFor component.
- */
-
-const FaZapIcon = (props: React.ComponentProps<typeof FiZap>) => {
-  return <FiZap {...props} />;
-};
+}

@@ -1,0 +1,282 @@
+import Image from "next/image";
+import Link from "next/link";
+import { useState, useEffect, useRef, useId } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Minus,
+  Plus,
+  PackageOpen,
+  ArrowUpRight,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  formatPackageSize,
+  type CollectionKey,
+  type ProductCardData,
+} from "@/lib/catalog";
+
+export function Photo({ src, sizes }: { src?: string; sizes: string }) {
+  const [broken, setBroken] = useState<string>();
+  if (
+    !src ||
+    broken === src ||
+    !(
+      /^\/images\/[a-z0-9_-]+\/[a-z0-9_-]+\.jpg$/i.test(src) ||
+      /^https:\/\/cdn-dev\.proteinbay\.in\/(products|categories)\//.test(src)
+    )
+  )
+    return (
+      <span className="absolute inset-0 grid place-items-center bg-brand-cream text-brand-forest/50">
+        <PackageOpen aria-hidden size={42} />
+      </span>
+    );
+  return (
+    <Image
+      fill
+      alt=""
+      src={src}
+      sizes={sizes}
+      onError={() => setBroken(src)}
+      className="object-cover motion-safe:transition-transform motion-safe:duration-300"
+    />
+  );
+}
+
+type Actions = {
+  saved: Map<string, string>;
+  quantities: Record<string, number>;
+  busy: boolean;
+  wishlist: (item: ProductCardData) => void;
+  change: (
+    item: ProductCardData,
+    quantity: number,
+    mode?: "add" | "set",
+  ) => void;
+};
+
+function Product({
+  item,
+  actions,
+}: {
+  item: ProductCardData;
+  actions: Actions;
+}) {
+  const [selection, select] = useState(item.variantId);
+  const variant =
+    item.variants.find((v) => v.id === selection) ?? item.variants[0];
+  const { id, stock } = variant;
+  const price = Number(variant.price);
+  const quantity = actions.quantities[id] ?? 0;
+  const saved = actions.saved.has(item.subProductId);
+  const isUpcoming = item.badges.some((badge) => /^upcoming$/i.test(badge.trim()));
+  const current = { ...item, variantId: id, price, stock };
+  const href =
+    "/products/" + item.productId + "?subProductId=" + item.subProductId;
+  return (
+    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-brand-forest/10 bg-white shadow-sm transition-shadow ">
+      <div className="relative aspect-square overflow-hidden">
+        <Link
+          href={href}
+          aria-label={item.productName + " " + item.subProductName}
+          className="absolute inset-0"
+        >
+          <Photo
+            src={item.imageUrls[0]}
+            sizes="(min-width:1440px) 320px, (min-width:1024px) 25vw, (min-width:640px) 33vw, 52vw"
+          />
+        </Link>
+        <button
+          aria-label={
+            "Save " + item.productName + " " + formatPackageSize(variant)
+          }
+          aria-pressed={saved}
+          className="absolute top-2 right-2 grid size-11 place-items-center rounded-full bg-white shadow-sm"
+          disabled={actions.busy}
+          onClick={() => actions.wishlist(current)}
+        >
+          <Heart size={19} fill={saved ? "currentColor" : "none"} />
+        </button>
+      </div>
+      <div className="flex flex-1 flex-col gap-2 p-3 md:p-4">
+        <Link
+          href={href}
+          className="mb-auto font-bold leading-tight [overflow-wrap:anywhere] md:text-lg"
+        >
+          {item.productName}
+          <span className="mt-1 block text-sm font-medium text-brand-forest">
+            {item.subProductName}
+          </span>
+        </Link>
+        <select
+          className="h-11 w-full rounded-lg border bg-white px-2 text-sm"
+          value={id}
+          aria-label={"Package for " + item.productName}
+          onChange={(e) => select(e.target.value)}
+        >
+          {item.variants.map((v) => (
+            <option key={v.id} value={v.id}>
+              {formatPackageSize(v)}
+            </option>
+          ))}
+        </select>
+        <div className="flex flex-wrap items-center gap-x-2 text-lg font-bold">
+          ₹{price}
+          {Number(variant.mrp) > price && (
+            <del className="text-sm font-normal text-brand-charcoal/75">
+              ₹{variant.mrp}
+            </del>
+          )}
+        </div>
+        {isUpcoming ? null : quantity ? (
+          <div className="flex h-11 items-center justify-between rounded-xl bg-brand-cream">
+            <button
+              className="grid size-11 place-items-center"
+              disabled={actions.busy}
+              aria-label="Decrease quantity"
+              onClick={() => actions.change(current, quantity - 1)}
+            >
+              <Minus size={16} />
+            </button>
+            {quantity}
+            <button
+              className="grid size-11 place-items-center disabled:opacity-40"
+              disabled={actions.busy || quantity >= stock}
+              aria-label="Increase quantity"
+              onClick={() => actions.change(current, quantity + 1)}
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+        ) : (
+          <Button
+            variant="gold"
+            className="h-11 w-full px-1 font-bold"
+            disabled={actions.busy || !stock}
+            onClick={() => actions.change(current, 1, "add")}
+          >
+            Add to cart
+          </Button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function Collection({
+  title,
+  collection,
+  carousel = true,
+  items,
+  actions,
+}: {
+  title: string;
+  collection?: CollectionKey;
+  carousel?: boolean;
+  items: ProductCardData[];
+  actions: Actions;
+}) {
+  const track = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const [edges, setEdges] = useState({ prev: false, next: false });
+
+  useEffect(() => {
+    const row = track.current;
+    if (!row || !carousel) return;
+    function update() {
+      if (!row) return;
+      const prev = row.scrollLeft > 1;
+      const next = row.scrollWidth - row.clientWidth - row.scrollLeft > 1;
+      setEdges((old) =>
+        old.prev === prev && old.next === next ? old : { prev, next },
+      );
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    if (row.firstElementChild) observer.observe(row.firstElementChild);
+    row.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      row.removeEventListener("scroll", update);
+    };
+  }, [carousel, items.length]);
+
+  function move(direction: number) {
+    const row = track.current;
+    if (!row || row.children.length < 2) return;
+    const step =
+      row.children[1].getBoundingClientRect().left -
+      row.children[0].getBoundingClientRect().left;
+    row.scrollBy({
+      left:
+        direction *
+        step *
+        Math.max(
+          1,
+          Math.floor(
+            (row.clientWidth +
+              step -
+              row.children[0].getBoundingClientRect().width +
+              1) /
+              step,
+          ),
+        ),
+    });
+  }
+
+  return (
+    <section id={collection} className="reveal min-w-0" aria-label={title}>
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h2 className="mr-auto">{title}</h2>
+        {(edges.prev || edges.next) && (
+          <div className="hidden gap-2 sm:flex">
+            <button
+              className="rail-control"
+              aria-label={"Previous " + title}
+              aria-controls={id}
+              disabled={!edges.prev}
+              onClick={() => move(-1)}
+            >
+              <ChevronLeft size={19} />
+            </button>
+            <button
+              className="rail-control"
+              aria-label={"Next " + title}
+              aria-controls={id}
+              disabled={!edges.next}
+              onClick={() => move(1)}
+            >
+              <ChevronRight size={19} />
+            </button>
+          </div>
+        )}
+        {collection !== "upcoming" && (
+        <Link
+          href={
+            collection ? "/categories?collection=" + collection : "/categories"
+          }
+          aria-label={"View all " + title}
+          className="flex min-h-11 shrink-0 items-center text-sm font-bold text-brand-forest"
+        >
+          View All <ArrowUpRight size={17} />
+        </Link>
+        )}
+      </div>
+      <div
+        id={id}
+        ref={track}
+        tabIndex={carousel ? 0 : undefined}
+        className={
+          carousel
+            ? "product-rail"
+            : "grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-5 lg:grid-cols-4"
+        }
+      >
+        {items.map((item) => (
+          <Product key={item.id} item={item} actions={actions} />
+        ))}
+      </div>
+    </section>
+  );
+}

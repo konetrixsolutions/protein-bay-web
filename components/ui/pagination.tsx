@@ -50,7 +50,7 @@ function PaginationLink({
   return (
     <Button
       asChild
-      variant={isActive ? "primary" : "ghost"}
+      variant="ghost"
       size={size}
       className={cn("min-w-10 rounded-lg", className)}
     >

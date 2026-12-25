@@ -10,23 +10,31 @@ import { FaHeart, FaStar, FaShoppingBag } from "react-icons/fa";
 import { IoClose } from "react-icons/io5";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ToastContainer, toast } from "react-toastify";
+import { toast } from "react-toastify";
+import { ShopError } from "../ShopState";
 import {
   clearAuthSession,
   redirectToLogin,
   requireAuthentication,
 } from "@/lib/authSession";
 
+import { formatPackageSize, isUpcoming, type CatalogSubProduct } from "@/lib/catalog";
+
+type WishlistRow = {
+  id: string;
+  subProduct: CatalogSubProduct & { product: { id: string; name: string } };
+};
+
 type WishlistItem = {
   id: string;
-  productId: string;
+  href: string;
 
   name: string;
   subtitle: string;
 
   variantId: string;
   variantName: string;
-  weightInGrams: number;
+  available: boolean;
 
   price: number;
   mrp: number;
@@ -46,7 +54,8 @@ const Wishlist = () => {
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
 
   const [loading, setLoading] = useState(true);
-
+  const [failed, setFailed] = useState(false);
+  const [adding, setAdding] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
 
   //  FETCH WISHLIST
@@ -58,9 +67,11 @@ const Wishlist = () => {
         returnTo: "/wishlist" as const,
       };
 
-      if (!(await requireAuthentication(router, action))) {
-        return;
-      }
+      const authorized = await requireAuthentication(router, action, () => {
+        setFailed(true);
+        setLoading(false);
+      });
+      if (!authorized) return;
 
       try {
         setLoading(true);
@@ -69,47 +80,45 @@ const Wishlist = () => {
           withCredentials: true,
         });
 
-        console.log("Wishlist API response:", response.data);
-
         if (!response.data?.success) {
           throw new Error(response.data?.message || "Failed to fetch wishlist");
         }
 
         const wishlistData = response.data?.data ?? [];
 
-        const mappedItems: WishlistItem[] = wishlistData.map((item: any) => {
-          const variant = item.productVariant;
+        const mappedItems: WishlistItem[] = wishlistData.map(
+          (item: WishlistRow) => {
+            const product = item.subProduct;
+            const variant = product.productVariants.find(v => v.isActive && v.stock > 0)
+              ?? product.productVariants.find(v => v.isActive);
 
-          const product = variant?.product;
+            return {
+              id: item.id,
 
-          return {
-            id: item.id,
+              href: "/products/" + product.product.id + "?subProductId=" + product.id,
+              name: product.product.name,
+              subtitle: product.name,
 
-            productId: product?.id ?? "",
+              variantId: variant?.id ?? "",
 
-            name: product?.name ?? "Unknown Product",
+              variantName: variant ? formatPackageSize(variant) : "",
+              available: product.isActive && !isUpcoming(product.badges) && !!variant && variant.stock > 0,
 
-            subtitle: product?.shortDescription ?? "",
+              price: Number(variant?.price ?? 0),
 
-            variantId: variant?.id ?? "",
+              mrp: Number(variant?.mrp ?? 0),
 
-            variantName: variant?.name ?? "",
+              image:
+                (Array.isArray(product.imageUrls) && product.imageUrls[0]) || "/images/cookie.jpg",
 
-            weightInGrams: Number(variant?.weightInGrams ?? 0),
+              rating: Number(product?.rating ?? 0),
 
-            price: Number(variant?.price ?? 0),
+              reviewCount: Number(product?.reviewCount ?? 0),
 
-            mrp: Number(variant?.mrp ?? 0),
-
-            image: product?.imageUrls?.[0] ?? "/images/product-placeholder.png",
-
-            rating: Number(product?.rating ?? 0),
-
-            reviewCount: Number(product?.reviewCount ?? 0),
-
-            badges: Array.isArray(product?.badges) ? product.badges : [],
-          };
-        });
+              badges: Array.isArray(product?.badges) ? product.badges : [],
+            };
+          },
+        );
 
         setWishlistItems(mappedItems);
       } catch (error) {
@@ -119,14 +128,7 @@ const Wishlist = () => {
           return;
         }
 
-        if (axios.isAxiosError(error)) {
-          console.error(
-            "Wishlist API error:",
-            error.response?.data || error.message,
-          );
-        } else {
-          console.error("Wishlist error:", error);
-        }
+        setFailed(true);
 
         setWishlistItems([]);
       } finally {
@@ -135,7 +137,7 @@ const Wishlist = () => {
     };
 
     fetchWishlist();
-  }, []);
+  }, [router]);
 
   //  REMOVE FROM WISHLIST
 
@@ -160,26 +162,19 @@ const Wishlist = () => {
         current.filter((item) => item.id !== wishlistId),
       );
     } catch (error) {
-      if (axios.isAxiosError(error)) {
-        if (error.response?.status === 401) {
-          clearAuthSession();
-          redirectToLogin(router, action);
-          return;
-        }
-
-        console.error(
-          "Remove wishlist error:",
-          error.response?.data || error.message,
-        );
-      } else {
-        console.error("Remove wishlist error:", error);
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        clearAuthSession();
+        redirectToLogin(router, action);
+        return;
       }
+      toast.error("Unable to remove this item.");
     } finally {
       setRemovingId(null);
     }
   };
 
   const handleAddToCart = async (item: WishlistItem) => {
+    if (adding) return;
     const action = {
       kind: "cart" as const,
       productVariantId: item.variantId,
@@ -193,6 +188,7 @@ const Wishlist = () => {
     }
 
     try {
+      setAdding(item.id);
       const response = await axios.post(
         `${API_URL}/cart/items`,
         {
@@ -205,39 +201,27 @@ const Wishlist = () => {
       );
       if (response.data?.success) {
         toast.success("Item added to cart successfully!");
-        try {
-          window.dispatchEvent(new Event("cartUpdated"));
-        } catch (e) {}
-      }
-
-      console.log("Add to cart API response:", response.data);
-    } catch (error) {
-      if (axios.isAxiosError(error)) {
-        console.error(
-          "Add to cart API error:",
-          error.response?.data || error.message,
-        );
-
-        if (error.response?.status === 401) {
-          redirectToLogin(router, action);
-          return;
-        }
-
-        toast.error(
-          error?.response?.data?.message || "Failed to add item to cart",
-        );
+        window.dispatchEvent(new Event("cartUpdated"));
       } else {
-        console.error("Add to cart error:", error);
+        toast.error("Unable to add this item.");
       }
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        redirectToLogin(router, action);
+        return;
+      }
+      toast.error("Unable to add this item.");
+    } finally {
+      setAdding(null);
     }
   };
 
-  //  LOADING
+  if (failed) return <ShopError message="We couldn't load your wishlist." />;
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#f7f9f4]">
-        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <main className="shop-page">
+        <div className="shop-wrap">
           <div>
             {/* Heading */}
             <Skeleton className="h-8 w-48 rounded-lg" />
@@ -250,7 +234,7 @@ const Wishlist = () => {
               {[1, 2, 3].map((item) => (
                 <div
                   key={item}
-                  className="rounded-2xl border border-[#e1e7dd] bg-white p-4"
+                  className="rounded-2xl border border-brand-border bg-white p-4"
                 >
                   {/* Product Image */}
                   <Skeleton className="aspect-square w-full rounded-xl" />
@@ -276,10 +260,10 @@ const Wishlist = () => {
 
   if (wishlistItems.length === 0) {
     return (
-      <main className="min-h-screen bg-[#f7f9f4]">
+      <main className="shop-page">
         <div className="mx-auto flex min-h-[70vh] max-w-7xl items-center justify-center px-4 py-10">
           <div className="max-w-md text-center">
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#edf4e9] text-primary">
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-accent text-primary">
               <FaHeart size={30} />
             </div>
 
@@ -289,12 +273,12 @@ const Wishlist = () => {
 
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
               Save your favorite ProteinBay products here and come back whenever
-              you're ready.
+              you&apos;re ready.
             </p>
 
             <Link
               href="/categories"
-              className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-primary px-6 text-sm font-semibold text-white transition-all hover:bg-[#245528] hover:shadow-lg"
+              className="mt-6 inline-flex h-11 items-center gap-2 rounded-xl bg-brand-gold px-6 text-sm font-semibold text-brand-charcoal"
             >
               Explore Products
               <FaShoppingBag size={13} />
@@ -308,20 +292,18 @@ const Wishlist = () => {
   //  MAIN
 
   return (
-    <main className="min-h-screen bg-[#f7f9f4]">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-12">
+    <main className="shop-page">
+      <div className="shop-wrap">
         {/* Header */}
 
         <div>
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#e8f1e4] text-primary">
-              <FaHeart size={18} />
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-accent text-primary">
+              <FaHeart size={30} />
             </div>
 
             <div>
-              <h1 className="text-3xl font-bold tracking-tight text-primary sm:text-4xl">
-                My Wishlist
-              </h1>
+              <h1 className="shop-title">My Wishlist</h1>
 
               <p className="mt-1 text-sm text-muted-foreground">
                 {wishlistItems.length}{" "}
@@ -334,7 +316,7 @@ const Wishlist = () => {
 
         {/* Product Grid */}
 
-        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 2xl:grid-cols-5">
           {wishlistItems.map((item) => {
             const discount =
               item.mrp > item.price
@@ -355,27 +337,38 @@ const Wishlist = () => {
                   }
 
                   try {
-                    router.push(`/products/${item.productId}`);
-                  } catch (err) {}
+                    router.push(item.href);
+                  } catch {}
                 }}
-                className="group overflow-hidden rounded-2xl border border-[#e1e7dd] bg-white shadow-[0_6px_25px_rgba(23,59,27,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-[#cbdac5] hover:shadow-[0_15px_35px_rgba(23,59,27,0.08)]"
+                className="group product-tile cursor-pointer"
               >
                 {/* Image */}
 
-                <div className="relative aspect-square overflow-hidden bg-[#f8f6f0]">
-                  <Link href={`/products/${item.productId}`}>
+                <div className="relative aspect-square overflow-hidden bg-brand-cream">
+                  <Link href={item.href}>
                     <Image
                       src={item.image}
                       alt={item.name}
                       fill
-                      className="object-contain p-5 transition-transform duration-500 group-hover:scale-105"
+                      sizes="(min-width:1024px) 25vw, 50vw"
+                      className="object-cover transition-transform duration-300"
                     />
                   </Link>
+
+                  {/* Product badge, matching the Categories card treatment */}
+
+                  {item.badges[0] && (
+                    <span
+                      className={`absolute left-2 top-2 z-10 max-w-[calc(100%-3.75rem)] rounded-lg border px-2.5 py-1.5 text-sm font-semibold leading-tight text-brand-forest ${/^best[ -]?seller$/i.test(item.badges[0]) ? "border-brand-gold/50 bg-brand-cream" : "border-brand-forest/15 bg-white/95"}`}
+                    >
+                      {String(item.badges[0]).replace(/_/g, " ")}
+                    </span>
+                  )}
 
                   {/* Discount */}
 
                   {discount > 0 && (
-                    <span className="absolute left-3 top-3 rounded-lg bg-primary px-2.5 py-1 text-[10px] font-bold text-white">
+                    <span className="absolute bottom-2.5 left-2.5 z-10 rounded-md border border-brand-gold/30 bg-brand-cream px-2 py-1 text-xs font-bold text-brand-forest">
                       {discount}% OFF
                     </span>
                   )}
@@ -385,8 +378,9 @@ const Wishlist = () => {
                   <Button
                     onClick={() => removeFromWishlist(item.id)}
                     disabled={removingId === item.id}
-                    className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#8a938b] shadow-sm backdrop-blur-sm transition-all hover:bg-[#fff1f0] hover:text-red-500 disabled:opacity-50"
-                    aria-label="Remove from wishlist"
+                    aria-label={"Remove " + item.name + " from wishlist"}
+                    variant="ghost"
+                    className="absolute right-1 top-1 size-11 rounded-full bg-white p-0 text-brand-forest shadow-sm"
                   >
                     <IoClose size={15} />
                   </Button>
@@ -394,9 +388,9 @@ const Wishlist = () => {
 
                 {/* Details */}
 
-                <div className="p-4">
-                  <Link href={`/products/${item.productId}`}>
-                    <h2 className="line-clamp-1 text-base font-bold text-[#26382b] transition-colors group-hover:text-primary">
+                <div className="flex flex-1 flex-col items-start p-3 sm:p-4">
+                  <Link href={item.href}>
+                    <h2 className="line-clamp-2 text-sm sm:text-base font-bold text-brand-charcoal transition-colors">
                       {item.name}
                     </h2>
                   </Link>
@@ -408,51 +402,50 @@ const Wishlist = () => {
                   {/* Variant */}
 
                   {item.variantName && (
-                    <span className="mt-2 inline-flex rounded-md bg-[#f1f5ee] px-2 py-1 text-[10px] font-medium text-[#536456]">
+                    <span className="mt-2 inline-flex rounded-md bg-brand-cream px-2 py-1 text-[11px] font-medium text-brand-muted">
                       {item.variantName}
                     </span>
                   )}
 
                   {/* Rating */}
 
-                  <div className="mt-3 flex items-center gap-1.5">
-                    <div className="flex items-center gap-0.5 text-[#e7a92f]">
+                  <div className="mt-auto flex-wrap pt-3 flex items-center gap-1.5">
+                    <div className="flex items-center gap-0.5 text-brand-gold">
                       <FaStar size={11} />
 
-                      <span className="text-xs font-semibold text-[#475349]">
+                      <span className="text-xs font-semibold text-brand-muted">
                         {item.rating.toFixed(1)}
                       </span>
                     </div>
 
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-[11px] text-muted-foreground">
                       ({item.reviewCount} reviews)
                     </span>
                   </div>
 
                   {/* Price */}
 
-                  <div className="mt-3 flex items-end gap-2">
-                    <span className="text-lg font-bold text-primary">
-                      ₹{item.price}
-                    </span>
-
-                    {item.mrp > item.price && (
-                      <span className="text-xs text-muted-foreground line-through">
-                        ₹{item.mrp}
-                      </span>
-                    )}
-                  </div>
+                  {item.variantId && (
+                    <div className="mt-3 flex flex-wrap items-end gap-2">
+                      <span className="text-lg font-bold text-primary">₹{item.price}</span>
+                      {item.mrp > item.price && (
+                        <span className="text-xs text-muted-foreground line-through">
+                          ₹{item.mrp}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   {/* Add to Cart */}
 
                   <Button
-                    className="w-full mt-4"
+                    disabled={!item.available || adding !== null}
+                    variant="gold"
+                    className="mt-4 h-11 w-full px-1"
                     onClick={() => handleAddToCart(item)}
                   >
-                    {" "}
-                    {/* className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-xs font-bold text-white transition-all hover:bg-[#245528] hover:shadow-lg"> */}
                     <FaShoppingBag size={13} />
-                    Add to Cart
+                    {adding === item.id ? "Adding..." : "Add to Cart"}
                   </Button>
                 </div>
               </article>

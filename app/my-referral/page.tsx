@@ -1,6 +1,7 @@
 "use client";
-
-import { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+import { ShopError } from "../ShopState";
+import { useCallback, useEffect, useState } from "react";
 import {
   FaGift,
   FaCopy,
@@ -40,6 +41,13 @@ type RedemptionHistory = {
   ifscCode?: string;
 };
 
+type ActivityRow = Partial<Referral> & {
+  user?: Pick<Referral, "name" | "mobile">;
+  amount?: number | string;
+  isRedeemed?: boolean;
+  redeemedAt?: string;
+};
+
 const MyReferrals = () => {
   const [showRedeem, setShowRedeem] = useState(false);
   const [accountType, setAccountType] = useState<"upi" | "bank">("upi");
@@ -67,7 +75,9 @@ const MyReferrals = () => {
     if (showRedeem) {
       window.scrollBy({
         top: -window.innerHeight * 1,
-        behavior: "smooth",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
       });
     }
   }, [showRedeem]);
@@ -92,7 +102,7 @@ const MyReferrals = () => {
     });
   };
 
-  const fetchReferralDashboard = async () => {
+  const fetchReferralDashboard = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -119,7 +129,7 @@ const MyReferrals = () => {
           : [];
 
       const mappedReferrals: Referral[] = Array.isArray(activity)
-        ? activity.map((item: any, index: number) => ({
+        ? activity.map((item: ActivityRow, index: number) => ({
             id: item?.id ?? index,
             name: item?.name ?? item?.user?.name ?? "User",
             mobile: item?.mobile ?? item?.user?.mobile ?? "",
@@ -143,19 +153,6 @@ const MyReferrals = () => {
 
       if (data?.availableRedeemBonus !== undefined) {
         setAvailableBalance(Number(data.availableRedeemBonus));
-      } else if (
-        data?.totalAvailableMembers !== undefined &&
-        data?.totalReferralMembers !== undefined
-      ) {
-        // fallback: calculate available from members if provided
-        const availableMembers = Number(data.totalAvailableMembers || 0);
-        const totalMembers = Number(data.totalReferralMembers || 0);
-        // no direct monetary value; keep existing available calculation instead
-        setAvailableBalance(
-          mappedReferrals
-            .filter((r) => !r.redeemed)
-            .reduce((s, r) => s + r.bonus, 0),
-        );
       } else {
         setAvailableBalance(
           mappedReferrals
@@ -175,9 +172,7 @@ const MyReferrals = () => {
       } else {
         setRedeemedCount(mappedReferrals.filter((r) => r.redeemed).length);
       }
-    } catch (error) {
-      console.error("Referral dashboard error:", error);
-
+    } catch {
       setError("Unable to load referral details.");
 
       setReferrals([]);
@@ -188,7 +183,7 @@ const MyReferrals = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   const fetchRedemptionHistory = async () => {
     try {
@@ -213,7 +208,7 @@ const MyReferrals = () => {
 
       setRedemptionHistory(
         Array.isArray(historyData)
-          ? historyData.map((item: any) => ({
+          ? historyData.map((item: Partial<RedemptionHistory>) => ({
               id: item?.id ?? "",
               amount: Number(item?.amount ?? 0),
               paymentMethod: item?.paymentMethod ?? "",
@@ -227,8 +222,10 @@ const MyReferrals = () => {
             }))
           : [],
       );
-    } catch (error) {
-      console.error("Redemption history error:", error);
+    } catch {
+      toast.error("Unable to load redemption history.", {
+        toastId: "redemptions",
+      });
 
       setRedemptionHistory([]);
     }
@@ -240,7 +237,7 @@ const MyReferrals = () => {
     };
 
     loadReferralData();
-  }, []);
+  }, [fetchReferralDashboard]);
 
   const copyReferralCode = async () => {
     try {
@@ -249,14 +246,15 @@ const MyReferrals = () => {
       }
 
       await navigator.clipboard.writeText(referralCode);
-    } catch (error) {
-      console.error("Unable to copy referral code", error);
+      toast.success("Referral code copied.");
+    } catch {
+      toast.error("Unable to copy your referral code.");
     }
   };
 
   const handleRedeem = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-
+    if (redeeming) return;
     setFormError("");
 
     if (availableBalance <= 0) {
@@ -331,8 +329,6 @@ const MyReferrals = () => {
       await Promise.all([fetchReferralDashboard(), fetchRedemptionHistory()]);
       setShowRedeem(false);
     } catch (error) {
-      console.error("Referral redemption error:", error);
-
       if (axios.isAxiosError(error)) {
         setFormError(
           error.response?.data?.message ||
@@ -352,17 +348,17 @@ const MyReferrals = () => {
 
   if (showRedeem) {
     return (
-      <main className="min-h-screen bg-[#f7f9f4]">
+      <main className="shop-page">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 md:py-8 lg:px-8">
           {/* Back */}
 
           <Button
             onClick={() => setShowRedeem(false)}
-            className="group inline-flex items-center gap-2 rounded-full border border-[#dce6d7] bg-white px-4 py-2.5 text-sm font-semibold text-primary shadow-sm transition-all duration-200 hover:-translate-x-0.5 hover:border-[#173b1b] hover:text-white hover:shadow-md"
+            className="group inline-flex items-center gap-2 rounded-full border border-brand-border bg-white px-4 py-2.5 text-sm font-semibold text-primary shadow-sm transition-all duration-200"
           >
             <FaArrowLeft
               size={13}
-              className="transition-transform duration-200 group-hover:-translate-x-0.5"
+              className="transition-transform duration-200"
             />
             Back to Referrals
           </Button>
@@ -374,12 +370,10 @@ const MyReferrals = () => {
               Referral Rewards
             </p>
 
-            <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#173b1b] md:text-4xl">
-              Redeem Referral Bonus
-            </h1>
+            <h1 className="mt-2 shop-title">Redeem Referral Bonus</h1>
 
             <p className="mt-2 text-sm text-muted-foreground">
-              Choose where you'd like to receive your referral earnings.
+              Choose where you&apos;d like to receive your referral earnings.
             </p>
           </div>
 
@@ -388,17 +382,17 @@ const MyReferrals = () => {
           <div className="mt-7 grid gap-6 lg:grid-cols-[0.8fr_1.4fr]">
             {/* BALANCE CARD */}
 
-            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#173b1b] via-[#245528] to-[#356b36] p-6 text-white shadow-[0_20px_50px_rgba(23,59,27,0.15)]">
+            <div className="relative overflow-hidden rounded-2xl bg-brand-forest p-6 text-white shadow-sm">
               <div className="absolute -right-16 -top-16 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
 
-              <div className="absolute -bottom-20 -left-10 h-40 w-40 rounded-full bg-[#c9d89e]/10 blur-2xl" />
+              <div className="absolute -bottom-20 -left-10 h-40 w-40 rounded-full bg-brand-gold/10 blur-2xl" />
 
               <div className="relative">
                 <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 backdrop-blur-sm">
                   <LuCircleDollarSign size={24} />
                 </div>
 
-                <p className="mt-7 text-xs font-semibold uppercase tracking-[0.16em] text-white/60">
+                <p className="mt-7 text-xs font-semibold uppercase tracking-[0.16em] text-white/85">
                   Available to Redeem
                 </p>
 
@@ -418,13 +412,13 @@ const MyReferrals = () => {
 
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-white/60">Total earned</span>
+                    <span className="text-sm text-white/85">Total earned</span>
 
                     <span className="text-sm font-semibold">₹{totalBonus}</span>
                   </div>
 
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-white/60">
+                    <span className="text-sm text-white/85">
                       Already redeemed
                     </span>
 
@@ -442,7 +436,7 @@ const MyReferrals = () => {
                   <div>
                     <p className="text-xs font-semibold">Secure payout</p>
 
-                    <p className="mt-0.5 text-[10px] text-white/55">
+                    <p className="mt-0.5 text-[11px] text-white/55">
                       Your payment details are handled securely.
                     </p>
                   </div>
@@ -452,9 +446,9 @@ const MyReferrals = () => {
 
             {/* PAYOUT FORM */}
 
-            <div className="rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.05)] sm:p-7">
+            <div className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-7">
               <div>
-                <h2 className="text-xl font-bold text-[#173b1b]">
+                <h2 className="text-xl font-bold text-brand-charcoal">
                   Payout Details
                 </h2>
 
@@ -466,30 +460,19 @@ const MyReferrals = () => {
 
               {/* Account Type */}
 
-              <div className="mt-6 grid grid-cols-2 gap-2 rounded-xl bg-[#f3f6f1] p-1.5">
-                <Button
-                  type="button"
-                  onClick={() => setAccountType("upi")}
-                  className={`rounded-lg py-2.5 text-sm font-semibold transition-all ${
-                    accountType === "bank"
-                      ? "bg-white text-primary hover:text-white shadow-sm"
-                      : "text-white "
-                  }`}
-                >
-                  UPI ID
-                </Button>
-
-                <Button
-                  type="button"
-                  onClick={() => setAccountType("bank")}
-                  className={`rounded-lg py-2.5 text-sm font-semibold transition-all ${
-                    accountType === "upi"
-                      ? "bg-white text-primary shadow-sm"
-                      : "text-white "
-                  }`}
-                >
-                  Bank Account
-                </Button>
+              <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-brand-cream p-1">
+                {(["upi", "bank"] as const).map((type) => (
+                  <Button
+                    key={type}
+                    type="button"
+                    aria-pressed={accountType === type}
+                    variant={accountType === type ? "forest" : "ghost"}
+                    className="px-1"
+                    onClick={() => setAccountType(type)}
+                  >
+                    {type === "upi" ? "UPI ID" : "Bank Account"}
+                  </Button>
+                ))}
               </div>
 
               {/* Form */}
@@ -497,16 +480,20 @@ const MyReferrals = () => {
               <form onSubmit={handleRedeem} className="mt-6">
                 {accountType === "upi" ? (
                   <div>
-                    <label className="mb-2 block text-sm font-semibold text-[#26382b]">
+                    <label
+                      htmlFor="redeem-upi"
+                      className="mb-2 block text-sm font-semibold text-brand-charcoal"
+                    >
                       UPI ID <span className="text-destructive">*</span>
                     </label>
 
                     <input
+                      id="redeem-upi"
                       type="text"
                       value={upiId}
                       onChange={(event) => setUpiId(event.target.value)}
                       placeholder="Enter your UPI ID"
-                      className="h-12 w-full rounded-xl border border-[#dce4d8] bg-[#fbfcfa] px-4 text-sm outline-none transition-all placeholder:text-muted-foreground focus:border-primary focus:bg-white focus:ring-4 focus:ring-[#edf4e9]"
+                      className="h-12 w-full rounded-xl border border-brand-border bg-brand-cream px-4 text-sm outline-none transition-all placeholder:text-muted-foreground"
                     />
 
                     <p className="mt-2 text-xs text-muted-foreground">
@@ -518,56 +505,68 @@ const MyReferrals = () => {
                     {/* Account Holder */}
 
                     <div>
-                      <label className="mb-2 block text-sm font-semibold text-[#26382b]">
+                      <label
+                        htmlFor="redeem-holder"
+                        className="mb-2 block text-sm font-semibold text-brand-charcoal"
+                      >
                         Account Holder Name{" "}
                         <span className="text-destructive">*</span>
                       </label>
 
                       <input
+                        id="redeem-holder"
                         type="text"
                         value={accountHolderName}
                         onChange={(event) =>
                           setAccountHolderName(event.target.value)
                         }
                         placeholder="Enter account holder name"
-                        className="h-12 w-full rounded-xl border border-[#dce4d8] bg-[#fbfcfa] px-4 text-sm outline-none transition-all placeholder:text-muted-foreground focus:border-primary focus:bg-white focus:ring-4 focus:ring-[#edf4e9]"
+                        className="h-12 w-full rounded-xl border border-brand-border bg-brand-cream px-4 text-sm outline-none transition-all placeholder:text-muted-foreground"
                       />
                     </div>
 
                     {/* Account Number */}
 
                     <div>
-                      <label className="mb-2 block text-sm font-semibold text-[#26382b]">
+                      <label
+                        htmlFor="redeem-number"
+                        className="mb-2 block text-sm font-semibold text-brand-charcoal"
+                      >
                         Account Number{" "}
                         <span className="text-destructive">*</span>
                       </label>
 
                       <input
+                        id="redeem-number"
                         type="text"
                         value={accountNumber}
                         onChange={(event) =>
                           setAccountNumber(event.target.value)
                         }
                         placeholder="Enter account number"
-                        className="h-12 w-full rounded-xl border border-[#dce4d8] bg-[#fbfcfa] px-4 text-sm outline-none transition-all placeholder:text-muted-foreground focus:border-primary focus:bg-white focus:ring-4 focus:ring-[#edf4e9]"
+                        className="h-12 w-full rounded-xl border border-brand-border bg-brand-cream px-4 text-sm outline-none transition-all placeholder:text-muted-foreground"
                       />
                     </div>
 
                     {/* IFSC */}
 
                     <div>
-                      <label className="mb-2 block text-sm font-semibold text-[#26382b]">
+                      <label
+                        htmlFor="redeem-ifsc"
+                        className="mb-2 block text-sm font-semibold text-brand-charcoal"
+                      >
                         IFSC Code <span className="text-destructive">*</span>
                       </label>
 
                       <input
+                        id="redeem-ifsc"
                         type="text"
                         value={ifscCode}
                         onChange={(event) =>
                           setIfscCode(event.target.value.toUpperCase())
                         }
                         placeholder="Enter IFSC code"
-                        className="h-12 w-full rounded-xl border border-[#dce4d8] bg-[#fbfcfa] px-4 text-sm uppercase outline-none transition-all placeholder:text-muted-foreground focus:border-primary focus:bg-white focus:ring-4 focus:ring-[#edf4e9]"
+                        className="h-12 w-full rounded-xl border border-brand-border bg-brand-cream px-4 text-sm uppercase outline-none transition-all placeholder:text-muted-foreground"
                       />
                     </div>
                   </div>
@@ -586,7 +585,8 @@ const MyReferrals = () => {
                 <Button
                   type="submit"
                   disabled={availableBalance === 0 || redeeming}
-                  className="mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white shadow-sm hover:shadow-md disabled:cursor-not-allowed disabled:opacity-40"
+                  variant="gold"
+                  className="mt-6 h-12 w-full"
                 >
                   {redeeming ? "Submitting..." : `Redeem ₹${availableBalance}`}
 
@@ -596,18 +596,18 @@ const MyReferrals = () => {
 
               {/* Security Information */}
 
-              <div className="mt-5 flex gap-3 rounded-xl border border-[#dce6d7] bg-[#f3f7ef] p-4">
+              <div className="mt-5 flex gap-3 rounded-xl border border-brand-border bg-brand-cream p-4">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-primary shadow-sm">
                   <FaLock size={12} />
                 </div>
 
                 <div>
-                  <p className="text-xs font-semibold text-[#35513b]">
+                  <p className="text-xs font-semibold text-brand-muted">
                     Secure & verified payout
                   </p>
 
                   <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
-                    We'll verify your payment details before processing the
+                    We&apos;ll verify your payment details before processing the
                     referral bonus.
                   </p>
                 </div>
@@ -619,10 +619,11 @@ const MyReferrals = () => {
     );
   }
 
+  if (error && !loading) return <ShopError message={error} />;
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#f7f9f4]">
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+      <main className="shop-page">
+        <div className="shop-wrap">
           <div>
             <Skeleton className="h-4 w-32 rounded" />
 
@@ -640,8 +641,8 @@ const MyReferrals = () => {
   // REFERRAL PAGE
 
   return (
-    <main className="min-h-screen bg-[#f7f9f4]">
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-12 lg:px-8">
+    <main className="shop-page">
+      <div className="shop-wrap">
         {/* Header */}
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -650,9 +651,7 @@ const MyReferrals = () => {
               Rewards & Referrals
             </p>
 
-            <h1 className="text-3xl font-bold tracking-tight text-primary md:text-4xl">
-              My Referrals
-            </h1>
+            <h1 className="shop-title">My Referrals</h1>
 
             <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
               Share ProteinBay with your friends and earn rewards when they
@@ -660,23 +659,17 @@ const MyReferrals = () => {
             </p>
           </div>
 
-          <div className="hidden rounded-full border border-[#dce6d7] bg-white px-4 py-2 text-sm font-medium text-primary shadow-sm sm:block">
+          <div className="hidden rounded-full border border-brand-border bg-white px-4 py-2 text-sm font-medium text-primary shadow-sm sm:block">
             🎁 Earn more with every referral
           </div>
         </div>
 
-        {error && (
-          <div className="mt-5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
-            {error}
-          </div>
-        )}
-
         {/* Share Referral */}
 
-        <section className="relative mt-8 overflow-hidden rounded-2xl border border-[#dce6d7] bg-gradient-to-br from-primary via-[#245528] to-[#356b36] p-6 text-white shadow-[0_20px_50px_rgba(23,59,27,0.15)] sm:p-8">
+        <section className="relative mt-8 overflow-hidden rounded-2xl border border-brand-border bg-brand-forest p-6 text-white shadow-sm sm:p-8">
           <div className="absolute -right-20 -top-20 h-56 w-56 rounded-full bg-white/10 blur-3xl" />
 
-          <div className="absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-[#c9d89e]/10 blur-3xl" />
+          <div className="absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-brand-gold/10 blur-3xl" />
 
           <div className="relative">
             <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
@@ -714,25 +707,25 @@ const MyReferrals = () => {
               {/* Referral Code */}
 
               <div className="w-full max-w-sm rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-md sm:p-5">
-                <p className="mb-2 text-xs font-medium uppercase tracking-[0.15em] text-white/60">
+                <p className="mb-2 text-xs font-medium uppercase tracking-[0.15em] text-white/85">
                   Your Referral Code
                 </p>
 
                 <Button
                   onClick={copyReferralCode}
                   disabled={!referralCode}
-                  className="group flex h-14 w-full cursor-pointer items-center justify-between rounded-xl border border-white/20 bg-white px-4 text-left transition-all hover:bg-[#f7f9f4]"
+                  className="group flex h-14 w-full cursor-pointer items-center justify-between rounded-xl border border-white/20 bg-white px-4 text-left transition-all"
                 >
-                  <span className="text-lg font-bold tracking-[0.18em] text-primary">
+                  <span className="min-w-0 whitespace-normal break-all text-base font-bold tracking-wider text-brand-forest">
                     {referralCode || "—"}
                   </span>
 
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf4e9] text-primary transition-transform group-hover:scale-105">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-primary transition-transform">
                     <FaCopy size={14} />
                   </span>
                 </Button>
 
-                <p className="mt-3 text-center text-xs text-white/60">
+                <p className="mt-3 text-center text-xs text-white/85">
                   Click the code to copy
                 </p>
               </div>
@@ -742,7 +735,7 @@ const MyReferrals = () => {
 
         {/* Activity */}
 
-        <section className="mt-6 rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.05)] sm:p-6">
+        <section className="mt-6 rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-6">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-bold text-primary">
@@ -754,7 +747,7 @@ const MyReferrals = () => {
               </p>
             </div>
 
-            <span className="rounded-full bg-[#edf4e9] px-3 py-1 text-xs font-semibold text-primary">
+            <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-primary">
               {referrals.length}{" "}
               {referrals.length === 1 ? "Referral" : "Referrals"}
             </span>
@@ -762,10 +755,10 @@ const MyReferrals = () => {
 
           {/* Desktop Table */}
 
-          <div className="mt-5 hidden overflow-hidden rounded-2xl border border-[#e1e7dd] bg-white shadow-[0_8px_30px_rgba(23,59,27,0.05)] md:block">
+          <div className="mt-5 hidden overflow-hidden rounded-2xl border border-brand-border bg-white shadow-sm md:block">
             <table className="w-full border-collapse">
               <thead>
-                <tr className="bg-[#f7f9f4] text-left text-[11px] font-bold uppercase tracking-[0.12em] text-[#657267]">
+                <tr className="bg-brand-cream text-left text-[11px] font-bold uppercase tracking-[0.12em] text-brand-muted">
                   <th className="px-5 py-4">Referred Name</th>
 
                   <th className="px-5 py-4">Mobile Number</th>
@@ -780,18 +773,18 @@ const MyReferrals = () => {
                 {referrals.map((referral) => (
                   <tr
                     key={referral.id}
-                    className="border-t border-[#edf0eb] transition-colors duration-200 hover:bg-[#fafcf8]"
+                    className="border-t border-brand-border transition-colors duration-200"
                   >
                     {/* Name */}
 
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#edf4e9] text-sm font-bold text-primary">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-sm font-bold text-primary">
                           {referral.name.charAt(0)}
                         </span>
 
                         <div>
-                          <p className="text-sm font-semibold text-[#26382b]">
+                          <p className="text-sm font-semibold text-brand-charcoal">
                             {referral.name}
                           </p>
 
@@ -821,20 +814,20 @@ const MyReferrals = () => {
                     <td className="px-5 py-4 text-center">
                       {referral.redeemed ? (
                         <div className="flex flex-col items-center">
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e9f5e8] px-3 py-1.5 text-xs font-semibold text-[#28733a]">
-                            <span className="h-1.5 w-1.5 rounded-full bg-[#3f9b52]" />
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-brand-forest">
+                            <span className="h-1.5 w-1.5 rounded-full bg-brand-forest" />
                             Redeemed
                           </span>
 
                           {referral.redeemedDate && (
-                            <p className="mt-1.5 text-[10px] text-muted-foreground">
+                            <p className="mt-1.5 text-[11px] text-muted-foreground">
                               {referral.redeemedDate}
                             </p>
                           )}
                         </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff5e8] px-3 py-1.5 text-xs font-semibold text-[#c47720]">
-                          <span className="h-1.5 w-1.5 rounded-full bg-[#e49a3c]" />
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff5e8] px-3 py-1.5 text-xs font-semibold text-brand-muted">
+                          <span className="h-1.5 w-1.5 rounded-full bg-brand-gold" />
                           Not Redeemed
                         </span>
                       )}
@@ -862,18 +855,18 @@ const MyReferrals = () => {
             {referrals.map((referral) => (
               <div
                 key={referral.id}
-                className="rounded-2xl border border-[#e1e7dd] bg-white p-4 shadow-[0_6px_20px_rgba(23,59,27,0.04)] transition-all duration-200 hover:shadow-[0_10px_25px_rgba(23,59,27,0.07)]"
+                className="rounded-2xl border border-brand-border bg-white p-4 shadow-sm transition-all duration-200 "
               >
                 <div className="flex items-center justify-between gap-4">
                   {/* User */}
 
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#edf4e9] text-sm font-bold text-primary">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-bold text-primary">
                       {referral.name.charAt(0)}
                     </span>
 
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#26382b]">
+                      <p className="truncate text-sm font-semibold text-brand-charcoal">
                         {referral.name}
                       </p>
 
@@ -891,13 +884,13 @@ const MyReferrals = () => {
                     </p>
 
                     {referral.redeemed ? (
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#28733a]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#3f9b52]" />
+                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-brand-forest">
+                        <span className="h-1.5 w-1.5 rounded-full bg-brand-forest" />
                         Redeemed
                       </span>
                     ) : (
-                      <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#c47720]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#e49a3c]" />
+                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-brand-muted">
+                        <span className="h-1.5 w-1.5 rounded-full bg-brand-gold" />
                         Not Redeemed
                       </span>
                     )}
@@ -907,10 +900,10 @@ const MyReferrals = () => {
                 {/* Redeemed Date */}
 
                 {referral.redeemed && referral.redeemedDate && (
-                  <div className="mt-3 border-t border-[#edf0eb] pt-3">
-                    <p className="text-[10px] text-muted-foreground">
+                  <div className="mt-3 border-t border-brand-border pt-3">
+                    <p className="text-[11px] text-muted-foreground">
                       Redeemed on{" "}
-                      <span className="font-medium text-[#526157]">
+                      <span className="font-medium text-brand-muted">
                         {referral.redeemedDate}
                       </span>
                     </p>
@@ -920,7 +913,7 @@ const MyReferrals = () => {
             ))}
 
             {referrals.length === 0 && (
-              <div className="rounded-2xl border border-[#e1e7dd] bg-white p-8 text-center text-sm text-muted-foreground">
+              <div className="rounded-2xl border border-brand-border bg-white p-8 text-center text-sm text-muted-foreground">
                 No referrals yet.
               </div>
             )}
@@ -930,7 +923,7 @@ const MyReferrals = () => {
         {/* Redemption History */}
 
         {redemptionHistory.length > 0 && (
-          <section className="mt-6 rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.05)] sm:p-6">
+          <section className="mt-6 rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-6">
             <div>
               <h2 className="text-lg font-bold text-primary">
                 Redemption History
@@ -945,10 +938,10 @@ const MyReferrals = () => {
               {redemptionHistory.map((item) => (
                 <div
                   key={item.id}
-                  className="flex flex-col gap-3 rounded-xl border border-[#edf0eb] bg-[#fafcf8] p-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 rounded-xl border border-brand-border bg-brand-cream p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
-                    <p className="text-sm font-semibold text-[#26382b]">
+                    <p className="text-sm font-semibold text-brand-charcoal">
                       ₹{item.amount}
                     </p>
 
@@ -962,10 +955,10 @@ const MyReferrals = () => {
                   <span
                     className={`inline-flex w-fit rounded-full px-3 py-1.5 text-xs font-semibold ${
                       item.status === "APPROVED"
-                        ? "bg-[#e9f5e8] text-[#28733a]"
+                        ? "bg-accent text-brand-forest"
                         : item.status === "REJECTED"
                           ? "bg-red-50 text-red-600"
-                          : "bg-[#fff5e8] text-[#c47720]"
+                          : "bg-[#fff5e8] text-brand-muted"
                     }`}
                   >
                     {item.status}
@@ -981,7 +974,7 @@ const MyReferrals = () => {
         <section className="mt-6 grid gap-4 sm:grid-cols-2">
           {/* Total Referral Bonus */}
 
-          <div className="group rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.05)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_15px_35px_rgba(23,59,27,0.09)]">
+          <div className="group rounded-2xl border border-brand-border bg-white p-5 shadow-sm transition-all duration-300">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
@@ -997,20 +990,20 @@ const MyReferrals = () => {
                 </p>
               </div>
 
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#edf4e9] text-primary">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
                 <FaWallet size={18} />
               </div>
             </div>
 
             {/* Earnings Breakdown */}
 
-            <div className="mt-5 grid grid-cols-2 divide-x border-t border-[#edf0eb] pt-4">
+            <div className="mt-5 grid grid-cols-2 divide-x border-t border-brand-border pt-4">
               <div>
                 <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
                   Redeemed
                 </p>
 
-                <p className="mt-1 text-sm font-bold text-[#28733a]">
+                <p className="mt-1 text-sm font-bold text-brand-forest">
                   ₹{Math.max(0, totalBonus - availableBalance)}
                 </p>
               </div>
@@ -1029,7 +1022,7 @@ const MyReferrals = () => {
 
           {/* Available Redeem Balance */}
 
-          <div className="group rounded-2xl border border-[#dce6d7] bg-gradient-to-br from-[#f7fbf4] to-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.05)] transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_15px_35px_rgba(23,59,27,0.09)]">
+          <div className="group rounded-2xl border border-brand-border bg-gradient-to-br from-brand-cream to-white p-5 shadow-sm transition-all duration-300">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="flex items-center gap-1 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
@@ -1047,7 +1040,7 @@ const MyReferrals = () => {
                 </p>
               </div>
 
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#e7f1df] text-primary">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
                 <LuCircleDollarSign size={21} />
               </div>
             </div>
@@ -1057,7 +1050,8 @@ const MyReferrals = () => {
             <Button
               onClick={() => setShowRedeem(true)}
               disabled={availableBalance === 0}
-              className="mt-5 hidden h-10 w-full items-center justify-center gap-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 sm:flex"
+              variant="gold"
+              className="mt-5 hidden h-11 w-full sm:flex"
             >
               Redeem Bonus
               <TiGift size={14} />
@@ -1069,7 +1063,8 @@ const MyReferrals = () => {
           <Button
             onClick={() => setShowRedeem(true)}
             disabled={availableBalance === 0}
-            className="flex h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40 sm:hidden"
+            variant="gold"
+            className="h-11 w-full sm:hidden"
           >
             Redeem Bonus
             <TiGift size={14} />
@@ -1078,7 +1073,7 @@ const MyReferrals = () => {
 
         {/* Information */}
 
-        <div className="mt-6 flex items-start gap-4 rounded-2xl border border-[#dce6d7] bg-gradient-to-r from-[#f2f7ed] to-[#fafcf8] px-5 py-4">
+        <div className="mt-6 flex items-start gap-4 rounded-2xl border border-brand-border bg-gradient-to-r from-brand-cream to-brand-cream px-5 py-4">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-primary shadow-sm">
             <FaInfoCircle size={14} />
           </div>
