@@ -28,6 +28,7 @@ type WishlistRow = {
 type WishlistItem = {
   id: string;
   href: string;
+  searchText: string;
 
   name: string;
   subtitle: string;
@@ -49,14 +50,30 @@ type WishlistItem = {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
+const searchableText = (value: unknown): string => {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(searchableText).filter(Boolean).join(" ");
+  return "";
+};
+
 const Wishlist = () => {
   const router = useRouter();
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleWishlistSearch = (event: Event) => {
+      const query = (event as CustomEvent<unknown>).detail;
+      setSearchQuery(typeof query === "string" ? query : "");
+    };
+    window.addEventListener("wishlistSearchChange", handleWishlistSearch);
+    return () => window.removeEventListener("wishlistSearchChange", handleWishlistSearch);
+  }, []);
 
   //  FETCH WISHLIST
 
@@ -91,11 +108,27 @@ const Wishlist = () => {
             const product = item.subProduct;
             const variant = product.productVariants.find(v => v.isActive && v.stock > 0)
               ?? product.productVariants.find(v => v.isActive);
+            const allVariantTerms = product.productVariants.flatMap((productVariant) => [
+              formatPackageSize(productVariant),
+              productVariant.sku ?? "",
+            ]);
+            const searchText = [
+              product.product.name,
+              product.name,
+              product.shortDescription,
+              product.description,
+              variant ? formatPackageSize(variant) : "",
+              variant?.sku,
+              searchableText(product.tags),
+              searchableText(product.badges),
+              ...allVariantTerms,
+            ].filter(Boolean).join(" ").toLocaleLowerCase();
 
             return {
               id: item.id,
 
               href: "/products/" + product.product.id + "?subProductId=" + product.id,
+              searchText,
               name: product.product.name,
               subtitle: product.name,
 
@@ -138,6 +171,17 @@ const Wishlist = () => {
 
     fetchWishlist();
   }, [router]);
+
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
+  const searchTerms = normalizedSearch.split(/\s+/).filter(Boolean);
+  const visibleWishlistItems = normalizedSearch
+    ? wishlistItems.filter((item) => searchTerms.every((term) => item.searchText.includes(term)))
+    : wishlistItems;
+
+  const clearWishlistSearch = () => {
+    setSearchQuery("");
+    window.dispatchEvent(new Event("wishlistSearchClear"));
+  };
 
   //  REMOVE FROM WISHLIST
 
@@ -296,7 +340,7 @@ const Wishlist = () => {
       <div className="shop-wrap">
         {/* Header */}
 
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-accent text-primary">
               <FaHeart size={30} />
@@ -312,12 +356,26 @@ const Wishlist = () => {
               </p>
             </div>
           </div>
+          {normalizedSearch && visibleWishlistItems.length > 0 && (
+            <Button type="button" variant="outline" onClick={clearWishlistSearch}>
+              Clear search
+            </Button>
+          )}
         </div>
 
         {/* Product Grid */}
 
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 2xl:grid-cols-5">
-          {wishlistItems.map((item) => {
+        {visibleWishlistItems.length === 0 ? (
+          <div className="mt-8 rounded-2xl border border-brand-border bg-white px-5 py-10 text-center" role="status" aria-live="polite">
+            <h2 className="text-lg font-semibold text-brand-charcoal">No wishlisted products found.</h2>
+            <p className="mt-2 text-sm text-brand-muted">Try a different product, sub-product or package search.</p>
+            <Button type="button" variant="outline" className="mt-5" onClick={clearWishlistSearch}>
+              Clear search
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 2xl:grid-cols-5">
+            {visibleWishlistItems.map((item) => {
             const discount =
               item.mrp > item.price
                 ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
@@ -450,8 +508,9 @@ const Wishlist = () => {
                 </div>
               </article>
             );
-          })}
-        </div>
+            })}
+          </div>
+        )}
       </div>
     </main>
   );

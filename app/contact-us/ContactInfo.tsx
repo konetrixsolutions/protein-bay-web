@@ -39,7 +39,7 @@ const ContactInfo = () => {
           Get in Touch
         </h2>
 
-        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+        <p className="mt-1 text-xs leading-5 text-brand-charcoal/70">
           We&apos;re here to help with any questions you may have.
         </p>
       </div>
@@ -60,7 +60,7 @@ const ContactInfo = () => {
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-charcoal/70">
                   {item.label}
                 </p>
 

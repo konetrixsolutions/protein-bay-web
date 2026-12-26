@@ -14,6 +14,7 @@ import {
   Heart,
   House,
   LayoutGrid,
+  LogOut,
   Menu,
   PackageCheck,
   Search,
@@ -62,9 +63,11 @@ const api = process.env.NEXT_PUBLIC_API_URL;
 function Orders({
   open,
   onOpenChange,
+  onSignIn,
 }: {
   open: boolean;
   onOpenChange: (value: boolean) => void;
+  onSignIn?: () => void;
 }) {
   const [orders, setOrders] = useState<
     { id: string; orderNumber: string; status: string; finalAmount: string }[]
@@ -120,6 +123,12 @@ function Orders({
           {message.startsWith("Sign in") && (
             <Link
               href="/auth/login"
+              onClick={(event) => {
+                if (onSignIn) {
+                  event.preventDefault();
+                  onSignIn();
+                }
+              }}
               className="inline-flex min-h-11 items-center rounded-xl bg-brand-gold px-5 font-semibold"
             >
               Sign in
@@ -154,12 +163,16 @@ export function Navigation({
   count,
   authenticated,
   onSearch,
+  onSearchChange,
+  showSearch = true,
 }: {
   search: string;
   setSearch: (s: string) => void;
   count: number;
   authenticated: boolean;
   onSearch?: () => void;
+  onSearchChange?: (value: string) => void;
+  showSearch?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -175,7 +188,15 @@ export function Navigation({
   }, []);
   const [ordersOpen, setOrdersOpen] = useState(false);
 
-  async function visit(returnTo: "/cart" | "/wishlist") {
+  useEffect(() => {
+    if (pathname === "/home" && new URLSearchParams(window.location.search).get("orders") === "1") {
+      const timer = window.setTimeout(() => setOrdersOpen(true), 0);
+      router.replace("/home");
+      return () => window.clearTimeout(timer);
+    }
+  }, [pathname, router]);
+
+  async function visit(returnTo: string) {
     if (await requireAuthentication(router, { kind: "navigate", returnTo }))
       router.push(returnTo);
   }
@@ -188,7 +209,7 @@ export function Navigation({
       toast.error("Unable to sign out.");
     }
   }
-  const profile = authenticated ? "/my-profile" : "/auth/login";
+  const profile = "/my-profile";
   return (
     <>
       {home && (
@@ -210,9 +231,9 @@ export function Navigation({
               <Tooltip label="Menu">
                 <SheetTrigger
                   aria-label="Menu"
-                  className="-ml-2 grid size-11 place-items-center lg:hidden"
+                  className="group -ml-2 grid size-11 place-items-center lg:hidden"
                 >
-                  <Menu size={22} />
+                  <Menu size={22} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]" />
                 </SheetTrigger>
               </Tooltip>
               <SheetContent
@@ -281,16 +302,26 @@ export function Navigation({
                   ))}
                   <section className="py-2">
                     <h3 className={menuHeading}>My Account</h3>
-                    <SheetClose asChild>
-                      <Link
-                        href={profile}
-                        className={mobileItem}
-                        aria-current={pathname === profile ? "page" : undefined}
-                      >
-                        <UserRound />
-                        My Profile
-                      </Link>
-                    </SheetClose>
+                    {!authenticated && (
+                      <SheetClose asChild>
+                        <Link href="/auth/login" className={mobileItem}>
+                          <UserRound />
+                          Sign In
+                        </Link>
+                      </SheetClose>
+                    )}
+                    {authenticated && (
+                      <SheetClose asChild>
+                        <Link
+                          href={profile}
+                          className={mobileItem}
+                          aria-current={pathname === profile ? "page" : undefined}
+                        >
+                          <UserRound />
+                          My Profile
+                        </Link>
+                      </SheetClose>
+                    )}
                     <SheetClose
                       className={mobileItem}
                       onClick={() => setOrdersOpen(true)}
@@ -316,18 +347,30 @@ export function Navigation({
                       <ShoppingCart />
                       Cart
                     </SheetClose>
-                    <SheetClose asChild>
+                    {authenticated && <SheetClose asChild>
                       <Link
-                        href={authenticated ? "/my-referral" : profile}
+                        href="/my-referral"
                         className={mobileItem}
                         aria-current={
                           pathname === "/my-referral" ? "page" : undefined
                         }
+                        onClick={(event) => {
+                          if (!authenticated) {
+                            event.preventDefault();
+                            void visit("/my-referral");
+                          }
+                        }}
                       >
                         <UsersRound />
                         My Referrals
                       </Link>
-                    </SheetClose>
+                    </SheetClose>}
+                    {authenticated && (
+                      <SheetClose className={mobileItem} onClick={logout}>
+                        <LogOut />
+                        Sign Out
+                      </SheetClose>
+                    )}
                   </section>
                   <section className="py-2">
                     <h3 className={menuHeading}>Support</h3>
@@ -349,9 +392,9 @@ export function Navigation({
               <Tooltip label="Menu">
                 <DropdownMenuTrigger
                   aria-label="Menu"
-                  className="-ml-2 hidden size-11 place-items-center lg:grid"
+                  className="group -ml-2 hidden size-11 place-items-center lg:grid"
                 >
-                  <Menu size={22} />
+                  <Menu size={22} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]" />
                 </DropdownMenuTrigger>
               </Tooltip>
               <DropdownMenuContent
@@ -365,18 +408,29 @@ export function Navigation({
                   <DropdownMenuLabel className={menuHeading}>
                     Account
                   </DropdownMenuLabel>
-                  <DropdownMenuItem asChild className={menuItem}>
-                    <Link href={profile}>
-                      <UserRound className="size-[18px] text-brand-forest" />
-                      My Profile
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild className={menuItem}>
-                    <Link href={authenticated ? "/my-referral" : profile}>
-                      <UsersRound className="size-[18px] text-brand-forest" />
-                      My Referrals
-                    </Link>
-                  </DropdownMenuItem>
+                  {authenticated ? (
+                    <>
+                      <DropdownMenuItem asChild className={menuItem}>
+                        <Link href={profile}>
+                          <UserRound className="size-[18px] text-brand-forest" />
+                          My Profile
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild className={menuItem}>
+                        <Link href="/my-referral">
+                          <UsersRound className="size-[18px] text-brand-forest" />
+                          My Referrals
+                        </Link>
+                      </DropdownMenuItem>
+                    </>
+                  ) : (
+                    <DropdownMenuItem asChild className={menuItem}>
+                      <Link href="/auth/login">
+                        <UserRound className="size-[18px] text-brand-forest" />
+                        Sign In
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator className="mx-2 my-1.5 bg-brand-forest/15" />
                 <DropdownMenuGroup aria-label="Support">
@@ -390,6 +444,12 @@ export function Navigation({
                     </Link>
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
+                {authenticated && (
+                  <DropdownMenuItem onSelect={logout} className={menuItem}>
+                    <LogOut className="size-[18px] text-brand-forest" />
+                    Sign Out
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
             <Link
@@ -416,7 +476,7 @@ export function Navigation({
                   href={url}
                   aria-current={pathname === url ? "page" : undefined}
                   onClick={() => setSearch("")}
-                  className="flex min-h-11 items-center rounded-xl px-2 motion-safe:transition-colors"
+                  className="flex min-h-11 items-center rounded-xl px-2 motion-safe:transition-transform motion-safe:duration-200 motion-safe:hover:scale-[1.10]"
                 >
                   {label}
                 </Link>
@@ -431,68 +491,44 @@ export function Navigation({
                 >
                   <PackageCheck
                     size={22}
-                    className="motion-safe:transition-transform motion-safe:duration-200"
+                    className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]"
                   />
                 </button>
               </Tooltip>
               <Tooltip label="Wishlist">
                 <button
                   aria-label="Wishlist"
-                  className="grid size-11 place-items-center"
+                  className="group grid size-11 place-items-center"
                   onClick={() => visit("/wishlist")}
                 >
-                  <Heart size={22} />
+                  <Heart size={22} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]" />
                 </button>
               </Tooltip>
-              {authenticated ? (
-                <DropdownMenu>
-                  <Tooltip label="My Profile">
-                    <DropdownMenuTrigger
-                      aria-label="My Profile"
-                      className="group hidden size-11 place-items-center lg:grid"
-                    >
-                      <UserRound
-                        size={22}
-                        className="motion-safe:transition motion-safe:duration-200"
-                      />
-                    </DropdownMenuTrigger>
-                  </Tooltip>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem asChild>
-                      <Link href="/my-profile">My profile</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/my-referral">My referrals</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/contact-us">Customer support</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={logout}>
-                      Sign out
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : (
-                <Tooltip label="My Profile">
-                  <Link
-                    href={profile}
-                    aria-label="My Profile"
-                    className="group hidden size-11 place-items-center lg:grid"
-                  >
-                    <UserRound
-                      size={22}
-                      className="motion-safe:transition motion-safe:duration-200"
-                    />
-                  </Link>
-                </Tooltip>
-              )}
+              <Tooltip label="My Profile">
+                <Link
+                  href={profile}
+                  aria-label="My Profile"
+                  className="group hidden size-11 place-items-center lg:grid"
+                  onClick={(event) => {
+                    if (!authenticated) {
+                      event.preventDefault();
+                      void visit("/my-profile");
+                    }
+                  }}
+                >
+                  <UserRound
+                    size={22}
+                    className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]"
+                  />
+                </Link>
+              </Tooltip>
               <Tooltip label="Cart">
                 <button
-                  className="relative grid size-11 place-items-center"
+                  className="group relative grid size-11 place-items-center"
                   aria-label={"Cart, " + count + " items"}
                   onClick={() => visit("/cart")}
                 >
-                  <ShoppingCart size={22} />
+                  <ShoppingCart size={22} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]" />
                   {count > 0 && (
                     <span
                       key={count}
@@ -505,7 +541,7 @@ export function Navigation({
               </Tooltip>
             </div>
           </div>
-          <form
+          {showSearch && <form
             role="search"
             onSubmit={(event) => {
               event.preventDefault();
@@ -531,7 +567,11 @@ export function Navigation({
               aria-label="Search products and categories"
               placeholder="Search products and categories"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setSearch(value);
+                onSearchChange?.(value);
+              }}
               className="h-11 min-w-0 flex-1 bg-transparent px-3 text-base text-brand-charcoal placeholder:text-sm placeholder:text-brand-charcoal/70 sm:px-5 sm:placeholder:text-base"
             />
             <Button
@@ -543,10 +583,14 @@ export function Navigation({
               <Search size={18} />
               <span className="hidden sm:inline">Search</span>
             </Button>
-          </form>
+          </form>}
         </header>
       </TooltipProvider>
-      <Orders open={ordersOpen} onOpenChange={setOrdersOpen} />
+      <Orders
+        open={ordersOpen}
+        onOpenChange={setOrdersOpen}
+        onSignIn={() => void visit("/home?orders=1")}
+      />
       {home && (
         <nav
           aria-label="Shopping"

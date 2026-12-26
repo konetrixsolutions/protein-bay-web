@@ -31,7 +31,7 @@ const BusinessHours = () => {
             Business Hours
           </h2>
 
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-xs text-brand-charcoal/70">
             We&apos;re available during these hours
           </p>
         </div>
@@ -58,7 +58,7 @@ const BusinessHours = () => {
                   Closed
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-muted">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-charcoal/75">
                   <IoCheckmarkCircleOutline
                     size={14}
                     className="text-brand-forest"

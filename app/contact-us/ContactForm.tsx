@@ -1,19 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import axios from "axios";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import { MdOutlineEmail } from "react-icons/md";
 import { LuPhoneCall } from "react-icons/lu";
 import { FaRegUser } from "react-icons/fa";
 import { FiMessageSquare } from "react-icons/fi";
-import { IoChevronDownOutline } from "react-icons/io5";
 import { TbCategory } from "react-icons/tb";
 import { IoSend } from "react-icons/io5";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 import { contactSchema, ContactFormData } from "./contact-schema";
 
@@ -31,6 +38,8 @@ const ContactForm = () => {
     register,
     handleSubmit,
     control,
+    reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<ContactFormData>({
     resolver: zodResolver(contactSchema),
@@ -44,12 +53,60 @@ const ContactForm = () => {
     },
   });
 
-  const inquiryType = useWatch({ control, name: "inquiryType" });
   const messageLength = useWatch({ control, name: "message" })?.length ?? 0;
 
-  // No delivery endpoint is connected. Keep the draft and never log the form.
-  const [unavailable, setUnavailable] = useState(false);
-  const onSubmit = () => setUnavailable(true);
+  const [submissionMessage, setSubmissionMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const onSubmit = async (data: ContactFormData) => {
+    setSubmissionMessage(null);
+
+    try {
+      const response = await axios.post(
+        `${process.env.NEXT_PUBLIC_API_URL}/contact`,
+        {
+          name: data.fullName.trim(),
+          email: data.email.trim(),
+          subject: data.inquiryType.trim(),
+          message: data.message.trim(),
+        },
+        { withCredentials: true },
+      );
+
+      if (!response.data?.success) {
+        throw new Error("The enquiry could not be submitted.");
+      }
+
+      reset();
+      setSubmissionMessage({
+        type: "success",
+        text: "Your enquiry has been submitted successfully. We'll get back to you soon!",
+      });
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 400) {
+        const validationErrors = error.response.data?.errors;
+        if (Array.isArray(validationErrors)) {
+          const fieldMap: Record<string, keyof ContactFormData> = {
+            name: "fullName",
+            subject: "inquiryType",
+            email: "email",
+            message: "message",
+          };
+          for (const issue of validationErrors) {
+            const field = fieldMap[String(issue?.field)];
+            if (field) setError(field, { type: "server", message: String(issue?.message ?? "Invalid value") });
+          }
+        }
+        setSubmissionMessage({ type: "error", text: "Please correct the highlighted fields and try again." });
+      } else if (axios.isAxiosError(error) && !error.response) {
+        setSubmissionMessage({ type: "error", text: "Unable to submit your enquiry. Please check your connection and try again." });
+      } else {
+        setSubmissionMessage({ type: "error", text: "Something went wrong. Please try again later." });
+      }
+    }
+  };
 
   return (
     <div className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-7">
@@ -64,7 +121,7 @@ const ContactForm = () => {
           Send us a Message
         </h2>
 
-        <p className="mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
+        <p className="mt-2 max-w-lg text-sm leading-6 text-brand-charcoal/75">
           Fill out the form below and our team will get back to you within 24
           hours.
         </p>
@@ -94,7 +151,7 @@ const ContactForm = () => {
               aria-invalid={!!errors.fullName}
               {...register("fullName")}
               placeholder="Enter your full name"
-              className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-muted ${
+              className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-charcoal/60 ${
                 errors.fullName
                   ? "border-red-400 "
                   : ""
@@ -134,7 +191,7 @@ const ContactForm = () => {
                 {...register("email")}
                 type="email"
                 placeholder="Enter your email"
-                className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-muted ${
+                className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-charcoal/60 ${
                   errors.email
                     ? "border-red-400 "
                     : ""
@@ -170,7 +227,7 @@ const ContactForm = () => {
                 aria-invalid={!!errors.phone}
                 {...register("phone")}
                 placeholder="Enter your phone number"
-                className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-muted ${
+                className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-charcoal/60 ${
                   errors.phone
                     ? "border-red-400 "
                     : ""
@@ -202,31 +259,38 @@ const ContactForm = () => {
               className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-muted"
             />
 
-            <select
-              id="contact-inquiryType"
-              aria-invalid={!!errors.inquiryType}
-              {...register("inquiryType")}
-              defaultValue=""
-              className={`h-12 w-full appearance-none rounded-xl border bg-brand-cream pl-11 pr-12 text-sm outline-none transition-all ${
-                errors.inquiryType
-                  ? "border-red-400 "
-                  : "border-brand-border"
-              } ${inquiryType ? "text-brand-charcoal" : "text-brand-muted"}`}
-            >
-              <option value="" disabled>
-                Select inquiry type
-              </option>
-
-              {inquiryOptions.map((item) => (
-                <option key={item} value={item} className="text-black">
-                  {item}
-                </option>
-              ))}
-            </select>
-
-            <IoChevronDownOutline
-              size={17}
-              className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-brand-muted"
+            <Controller
+              name="inquiryType"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger
+                    id="contact-inquiryType"
+                    aria-invalid={!!errors.inquiryType}
+                    className={`h-12 w-full rounded-xl border-brand-border bg-brand-cream pl-11 text-sm text-brand-charcoal shadow-none data-[size=default]:h-12 focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20 ${errors.inquiryType ? "border-red-400" : ""}`}
+                  >
+                    <SelectValue placeholder="Select inquiry type" />
+                  </SelectTrigger>
+                  <SelectContent
+                    position="popper"
+                    align="start"
+                    sideOffset={4}
+                    className="w-[var(--radix-select-trigger-width)] border-brand-border bg-white p-1 text-brand-charcoal shadow-lg"
+                  >
+                    {inquiryOptions.map((item) => (
+                      <SelectItem
+                        key={item}
+                        value={item}
+                        className="group min-h-11 rounded-lg px-3 py-2 text-sm font-normal transition-colors duration-200 data-[highlighted]:bg-brand-cream data-[highlighted]:text-brand-forest data-[state=checked]:text-brand-forest"
+                      >
+                        <span className="inline-block motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-data-[highlighted]:scale-[1.05]">
+                          {item}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             />
           </div>
 
@@ -266,7 +330,7 @@ const ContactForm = () => {
               maxLength={500}
               placeholder="Tell us how we can help you..."
 
-              className={`min-h-36 w-full resize-none rounded-xl border bg-brand-cream pb-4 pl-11 pr-4 pt-3 text-sm outline-none transition-all placeholder:text-brand-muted ${
+              className={`min-h-36 w-full resize-none rounded-xl border bg-brand-cream pb-4 pl-11 pr-4 pt-3 text-sm outline-none transition-all placeholder:text-brand-charcoal/60 ${
                 errors.message
                   ? "border-red-400 "
                   : "border-brand-border"
@@ -290,7 +354,7 @@ const ContactForm = () => {
           className="h-12 w-full rounded-xl font-semibold"
         >
           {isSubmitting ? (
-            "Sending..."
+            "Submitting..."
           ) : (
             <>
               Send Message
@@ -298,10 +362,12 @@ const ContactForm = () => {
             </>
           )}
         </Button>
-        {unavailable && (
-          <p role="alert" className="text-sm text-destructive">
-            Your message has not been sent. Online messaging is unavailable.
-            Please use the contact details on this page.
+        {submissionMessage && (
+          <p
+            role={submissionMessage.type === "error" ? "alert" : "status"}
+            className={`text-sm ${submissionMessage.type === "success" ? "text-brand-forest" : "text-destructive"}`}
+          >
+            {submissionMessage.text}
           </p>
         )}
       </form>

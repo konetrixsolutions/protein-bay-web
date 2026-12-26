@@ -9,7 +9,12 @@ import axios from "axios";
 import { ArrowRight, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { markAuthenticated } from "@/lib/authSession";
+import { toast } from "react-toastify";
+import {
+  consumePendingAuthAction,
+  getSafeReturnPath,
+  markAuthenticated,
+} from "@/lib/authSession";
 
 type MsgCallback = (data?: unknown) => void;
 type Msg91Window = Window & {
@@ -202,6 +207,63 @@ export default function Login({ mode = "login" }: { mode?: "login" | "signup" })
     }
   };
 
+  const completePendingAction = async () => {
+    let action;
+    try {
+      action = consumePendingAuthAction();
+    } catch {
+      action = null;
+    }
+
+    if (!action) {
+      router.replace("/home");
+      return;
+    }
+
+    const destination = getSafeReturnPath(action.returnTo);
+    try {
+      if (action.kind === "wishlist") {
+        await axios.post(
+          `${apiUrl}/wishlist`,
+          { subProductId: action.subProductId },
+          { withCredentials: true },
+        );
+        window.dispatchEvent(new Event("wishlistAdded"));
+        toast.success("Added to wishlist.");
+      } else if (action.kind === "cart") {
+        if (action.mode === "set" && action.cartItemId) {
+          await axios.patch(
+            `${apiUrl}/cart/items/${action.cartItemId}`,
+            { quantity: action.quantity },
+            { withCredentials: true },
+          );
+        } else {
+          await axios.post(
+            `${apiUrl}/cart/items`,
+            {
+              productVariantId: action.productVariantId,
+              quantity: action.quantity,
+            },
+            { withCredentials: true },
+          );
+        }
+        window.dispatchEvent(new Event("cartUpdated"));
+        toast.success(
+          destination === "/cart"
+            ? "Product added to cart."
+            : "Product added to cart.",
+        );
+      }
+    } catch (error) {
+      const message = axios.isAxiosError(error)
+        ? error.response?.data?.message
+        : undefined;
+      toast.error(message || "Unable to complete your pending action.");
+    } finally {
+      router.replace(destination);
+    }
+  };
+
   const verifyAndContinue = async () => {
     if (!/^\d{4,8}$/.test(otp)) {
       setError("Enter the OTP you received.");
@@ -231,7 +293,7 @@ export default function Login({ mode = "login" }: { mode?: "login" | "signup" })
         accessToken,
       }, { withCredentials: true });
       markAuthenticated();
-      router.replace("/home");
+      await completePendingAction();
     } catch (reason) {
       const message = getMessage(reason, "Unable to complete sign in. Please try again.");
       if (!isSignup && (message.toLowerCase().includes("not registered") || message.toLowerCase().includes("not found") || (axios.isAxiosError(reason) && reason.response?.status === 404))) {
@@ -267,10 +329,10 @@ export default function Login({ mode = "login" }: { mode?: "login" | "signup" })
             </div>
             {otpSent && <div className="mt-6 hidden text-center lg:block"><h1 className="text-2xl font-extrabold text-brand-charcoal">Verify your number</h1><p className="mt-2 text-sm text-brand-muted">Enter the code sent to your mobile number.</p></div>}
             <form className="mt-7 space-y-5" onSubmit={(event) => { event.preventDefault(); if (loading) return; if (otpSent) void verifyAndContinue(); else void sendOtp(); }}>
-              {isSignup && <div><label htmlFor="customer-name" className="mb-2 block text-base font-semibold">Name</label><Input id="customer-name" value={name} onChange={(event) => { const value = event.target.value; setName(value); if (nameTouched) setNameError(validateName(value)); }} onBlur={() => { setNameTouched(true); setNameError(validateName(name)); }} autoComplete="name" maxLength={50} placeholder="Enter your name" className={`h-14 rounded-xl bg-white text-base ${nameError ? "border-destructive" : "border-brand-border"}`} disabled={otpSent || loading} />{nameError && <p role="alert" className="mt-1.5 text-sm text-destructive">{nameError}</p>}</div>}
-              <div><label htmlFor="customer-mobile" className="mb-2 block text-base font-semibold">Mobile Number</label><div className="relative"><Phone className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-brand-forest" /><span className="absolute left-11 top-1/2 -translate-y-1/2 text-base font-semibold">+91</span><div className="absolute left-[78px] top-2 h-10 w-px bg-brand-border" /><Input id="customer-mobile" type="tel" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, "").slice(0, 10))} maxLength={10} inputMode="numeric" autoComplete="tel-national" placeholder="Enter mobile number" className="h-14 rounded-xl border-brand-border bg-white pl-28 text-base" disabled={otpSent || loading} required /></div></div>
-              {isSignup && <div><label htmlFor="customer-referral" className="mb-2 block text-base font-semibold">Referral Code <span className="font-normal text-brand-muted">(optional)</span></label><Input id="customer-referral" value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} autoComplete="off" maxLength={32} className="h-14 rounded-xl border-brand-border bg-white text-base" disabled={otpSent || loading} placeholder="Enter referral code" /></div>}
-              {otpSent && <div><label htmlFor="customer-otp" className="mb-2 block text-base font-semibold">OTP</label><Input id="customer-otp" type="text" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" placeholder="Enter OTP" autoFocus className="h-14 rounded-xl border-brand-border bg-white text-base" disabled={loading} required /></div>}
+              {isSignup && <div><label htmlFor="customer-name" className="mb-2 block text-base font-semibold">Name</label><Input id="customer-name" value={name} onChange={(event) => { const value = event.target.value; setName(value); if (nameTouched) setNameError(validateName(value)); }} onBlur={() => { setNameTouched(true); setNameError(validateName(name)); }} autoComplete="name" maxLength={50} placeholder="Enter your name" className={`h-14 rounded-xl bg-white text-base transition-[border-color,box-shadow] duration-200 ${nameError ? "border-destructive focus:border-destructive focus:ring-2 focus:ring-destructive/20" : "border-brand-border focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20"}`} disabled={otpSent || loading} />{nameError && <p role="alert" className="mt-1.5 text-sm text-destructive">{nameError}</p>}</div>}
+              <div><label htmlFor="customer-mobile" className="mb-2 block text-base font-semibold">Mobile Number</label><div className="relative"><Phone className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-brand-forest" /><span className="absolute left-11 top-1/2 -translate-y-1/2 text-base font-semibold">+91</span><div className="absolute left-[78px] top-2 h-10 w-px bg-brand-border" /><Input id="customer-mobile" type="tel" value={mobile} onChange={(event) => setMobile(event.target.value.replace(/\D/g, "").slice(0, 10))} maxLength={10} inputMode="numeric" autoComplete="tel-national" placeholder="Enter mobile number" className="h-14 rounded-xl border-brand-border bg-white pl-28 text-base transition-[border-color,box-shadow] duration-200 focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20" disabled={otpSent || loading} required /></div></div>
+              {isSignup && <div><label htmlFor="customer-referral" className="mb-2 block text-base font-semibold">Referral Code <span className="font-normal text-brand-muted">(optional)</span></label><Input id="customer-referral" value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} autoComplete="off" maxLength={32} className="h-14 rounded-xl border-brand-border bg-white text-base transition-[border-color,box-shadow] duration-200 focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20" disabled={otpSent || loading} placeholder="Enter referral code" /></div>}
+              {otpSent && <div><label htmlFor="customer-otp" className="mb-2 block text-base font-semibold">OTP</label><Input id="customer-otp" type="text" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" placeholder="Enter OTP" autoFocus className="h-14 rounded-xl border-brand-border bg-white text-base transition-[border-color,box-shadow] duration-200 focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20" disabled={loading} required /></div>}
               <Button type="submit" variant="gold" disabled={loading || (!otpSent && (!sdkReady || !formIsValid))} className="h-14 w-full rounded-xl text-base font-semibold"><span className="flex-1 text-center">{loading ? "Please wait…" : otpSent ? (isSignup ? "Verify and Sign Up" : "Verify and Login") : "Send OTP"}</span>{!loading && <ArrowRight className="size-5" />}</Button>
               {!sdkReady && !error && <p role="status" className="text-center text-xs text-muted-foreground">Connecting to verification service…</p>}
               {otpSent && <button type="button" onClick={() => void resendOtp()} disabled={loading} className="min-h-11 w-full text-center text-sm font-semibold text-brand-forest disabled:opacity-50">Resend OTP</button>}

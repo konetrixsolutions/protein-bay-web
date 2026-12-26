@@ -96,6 +96,85 @@
   opacity: 1;
 }
 
+.protein-location-marker {
+  background: transparent;
+  border: 0;
+}
+.protein-location-marker span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border: 3px solid #fff;
+  border-radius: 999px 999px 999px 0;
+  background: var(--brand-forest);
+  box-shadow: 0 2px 8px rgb(30 45 39 / 30%);
+  transform: rotate(-45deg);
+}
+
+/* Keep required Leaflet / Geoapify / OpenStreetMap attribution legible and
+   integrated with the map without obscuring the map controls or pin. */
+.leaflet-container .leaflet-control-attribution {
+  margin: 0.5rem;
+  padding: 3px 7px;
+  border-radius: 0.5rem;
+  background: rgb(250 249 244 / 94%);
+  color: var(--brand-charcoal);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: right;
+  white-space: normal;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--brand-forest);
+}
+
+@media (max-width: 420px) {
+  .leaflet-container .leaflet-control-attribution {
+    max-width: calc(100% - 1rem);
+    font-size: 10px;
+  }
+}
+
+/* Address label options: the closed trigger stays neutral, while the open
+   menu communicates selection and keyboard/pointer highlight independently. */
+.address-label-select-content .address-label-select-item {
+  color: var(--brand-charcoal);
+  transition: color 200ms ease, background-color 200ms ease;
+}
+
+.address-label-select-content .address-label-select-item[data-state="checked"],
+.address-label-select-content .address-label-select-item[data-highlighted] {
+  color: #166634;
+}
+
+.address-label-select-content .address-label-select-item[data-highlighted] {
+  background-color: var(--brand-cream);
+}
+
+.address-label-select-content:has(.address-label-select-item[data-highlighted]:not([data-state="checked"]))
+  .address-label-select-item[data-state="checked"] {
+  color: var(--brand-charcoal);
+}
+
+.address-label-select-content .address-label-select-item[data-state="checked"] > span:first-child {
+  color: #166634;
+}
+
+.address-label-select-text {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .address-label-select-text {
+    transition: transform 200ms ease;
+  }
+
+  .address-label-select-item[data-highlighted] .address-label-select-text {
+    transform: scale(1.1);
+  }
+}
+
 :root {
   /* Protein Bay shared design tokens. Keep these separate from the existing
      component aliases so introducing the foundation does not recolor pages. */

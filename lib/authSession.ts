@@ -21,7 +21,7 @@ export type PendingAuthAction =
     }
   | {
       kind: "navigate";
-      returnTo: "/cart" | "/wishlist";
+      returnTo: string;
     };
 
 type ClientRouter = {
@@ -34,10 +34,12 @@ export const hasAuthSession = () =>
 
 export const markAuthenticated = () => {
   window.localStorage.setItem(AUTH_SESSION_KEY, "true");
+  window.dispatchEvent(new Event("authChanged"));
 };
 
 export const clearAuthSession = () => {
   window.localStorage.removeItem(AUTH_SESSION_KEY);
+  window.dispatchEvent(new Event("authChanged"));
 };
 
 export const checkAuthSession = async () => {
@@ -133,8 +135,9 @@ export const consumePendingAuthAction = (): PendingAuthAction | null => {
 
   if (
     pendingAction.kind === "navigate" &&
-    (pendingAction.returnTo === "/cart" ||
-      pendingAction.returnTo === "/wishlist")
+    typeof pendingAction.returnTo === "string" &&
+    pendingAction.returnTo.startsWith("/") &&
+    !pendingAction.returnTo.startsWith("//")
   ) {
     return pendingAction as PendingAuthAction;
   }
@@ -144,9 +147,9 @@ export const consumePendingAuthAction = (): PendingAuthAction | null => {
 
 export const getSafeReturnPath = (path: string | undefined) => {
   if (!path || !path.startsWith("/") || path.startsWith("//")) {
-    return "/cart";
+    return "/home";
   }
 
   const pathname = path.split(/[?#]/, 1)[0];
-  return pathname === "/auth/login" ? "/cart" : path;
+  return pathname === "/auth/login" || pathname === "/auth/signup" ? "/home" : path;
 };

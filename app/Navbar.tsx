@@ -15,6 +15,7 @@ export default function Navbar() {
 }
 
 function PortalNavigation() {
+  const pathname = usePathname();
   const [authenticated, setAuthenticated] = useState(false);
   const [count, setCount] = useState(0);
   const [search, setSearch] = useState("");
@@ -36,10 +37,18 @@ function PortalNavigation() {
     }
     void refresh();
     window.addEventListener("cartUpdated", refresh);
+    window.addEventListener("authChanged", refresh);
     return () => {
       request++;
       window.removeEventListener("cartUpdated", refresh);
+      window.removeEventListener("authChanged", refresh);
     };
+  }, []);
+
+  useEffect(() => {
+    const clearWishlistSearch = () => setSearch("");
+    window.addEventListener("wishlistSearchClear", clearWishlistSearch);
+    return () => window.removeEventListener("wishlistSearchClear", clearWishlistSearch);
   }, []);
 
   return (
@@ -48,9 +57,14 @@ function PortalNavigation() {
       setSearch={setSearch}
       count={count}
       authenticated={authenticated}
-      onSearch={() =>
-        router.push("/home?q=" + encodeURIComponent(search.trim()))
-      }
+      showSearch={!(["/my-profile", "/contact-us", "/about-us"].includes(pathname))}
+      onSearch={() => {
+        if (pathname === "/wishlist") return;
+        router.push("/home?q=" + encodeURIComponent(search.trim()));
+      }}
+      onSearchChange={pathname === "/wishlist"
+        ? (value) => window.dispatchEvent(new CustomEvent("wishlistSearchChange", { detail: value }))
+        : undefined}
     />
   );
 }

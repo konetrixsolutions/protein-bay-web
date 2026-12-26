@@ -1,19 +1,19 @@
-import Image from "next/image";
+import { FaFacebook, FaInstagram, FaWhatsapp } from "react-icons/fa";
 
 const socialLinks = [
   {
     name: "Facebook",
-    image: "/images/fb.png",
+    Icon: FaFacebook,
     href: "#",
   },
   {
     name: "Instagram",
-    image: "/images/instagram.png",
+    Icon: FaInstagram,
     href: "#",
   },
   {
     name: "WhatsApp",
-    image: "/images/whatsapp.png",
+    Icon: FaWhatsapp,
     href: "#",
   },
 ];
@@ -29,7 +29,7 @@ const FollowUs = () => {
         Follow Us
       </h2>
 
-      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+      <p className="mt-1 text-xs leading-5 text-brand-charcoal/70">
         Stay connected with us for new products, updates and offers.
       </p>
 
@@ -45,13 +45,7 @@ const FollowUs = () => {
             rel="noopener noreferrer"
             className="group flex h-11 w-11 items-center justify-center rounded-xl border border-brand-border bg-brand-cream transition-all duration-300"
           >
-            <Image
-              src={item.image}
-              alt={item.name}
-              width={24}
-              height={24}
-              className="object-contain transition-transform duration-300"
-            />
+            <item.Icon size={19} aria-hidden className="text-brand-forest transition-transform duration-300 group-hover:scale-110" />
           </a>
         ))}
       </div>

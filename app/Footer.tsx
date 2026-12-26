@@ -42,13 +42,13 @@ const socials = [
 ];
 
 const socialIcon =
-  "grid size-11 place-items-center rounded-full border border-brand-forest/15 text-brand-forest transition-colors ";
+  "grid size-11 place-items-center rounded-full border border-brand-forest/15 text-brand-forest motion-safe:transition-transform motion-safe:duration-200 motion-safe:hover:scale-[1.10]";
 const heading =
   "mb-3 flex items-center gap-2 text-sm font-bold tracking-wider text-brand-forest uppercase before:h-0.5 before:w-5 before:bg-brand-gold";
 const link =
-  "inline-flex min-h-11 items-center text-sm font-medium transition-colors lg:min-h-9";
+  "inline-flex min-h-11 items-center text-sm font-medium motion-safe:transition-[transform,color] motion-safe:duration-200 hover:text-brand-forest motion-safe:hover:scale-[1.10] lg:min-h-9";
 const contact =
-  "flex min-w-0 items-center gap-3 rounded-xl bg-white px-3 py-2.5 shadow-sm [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-brand-forest";
+  "flex min-w-0 items-center gap-3 rounded-xl bg-white px-3 py-2.5 shadow-sm motion-safe:transition-[transform,color] motion-safe:duration-200 hover:text-brand-forest motion-safe:hover:scale-[1.10] [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-brand-forest";
 const label = "block text-xs font-semibold text-brand-muted";
 
 export default function Footer() {
@@ -175,7 +175,7 @@ export default function Footer() {
               href="https://konetrixsolutions.in"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium transition-colors"
+              className="font-medium motion-safe:transition-transform motion-safe:duration-200 motion-safe:hover:scale-[1.10]"
             >
               Konetrix Solutions
             </a>
