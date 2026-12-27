@@ -33,6 +33,7 @@ import { requireAuthentication, clearAuthSession } from "@/lib/authSession";
 import { useRouter, usePathname } from "next/navigation";
 import axios from "axios";
 import { toast } from "react-toastify";
+import { formatProductDisplayName, getCatalogProducts, mapCatalogListings, isUpcoming, matchesSearchText } from "@/lib/catalog";
 
 import {
   DropdownMenu,
@@ -59,6 +60,12 @@ const links = [
 const mobileItem =
   "flex w-full min-h-11 items-center gap-3 rounded-lg px-3 font-medium ";
 const api = process.env.NEXT_PUBLIC_API_URL;
+
+type SearchSuggestion = {
+  id: string;
+  label: string;
+  href: string;
+};
 
 function Orders({
   open,
@@ -164,6 +171,8 @@ export function Navigation({
   authenticated,
   onSearch,
   onSearchChange,
+  onClearSearch,
+  onNavigateCleanup,
   showSearch = true,
 }: {
   search: string;
@@ -172,6 +181,8 @@ export function Navigation({
   authenticated: boolean;
   onSearch?: () => void;
   onSearchChange?: (value: string) => void;
+  onClearSearch?: () => void;
+  onNavigateCleanup?: () => void;
   showSearch?: boolean;
 }) {
   const router = useRouter();
@@ -187,6 +198,132 @@ export function Navigation({
     return () => desktop.removeEventListener("change", close);
   }, []);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const [submittedQueryState, setSubmittedQueryState] = useState<string | null>(null);
+  const searchBoxRef = useRef<HTMLFormElement>(null);
+  const suggestionsRequest = useRef<AbortController | null>(null);
+  const suggestionsTimer = useRef<number | null>(null);
+  const autocompleteVersion = useRef(0);
+  const submittedQuery = useRef<string | null>(null);
+
+  function closeSuggestions() {
+    autocompleteVersion.current += 1;
+    if (suggestionsTimer.current) window.clearTimeout(suggestionsTimer.current);
+    suggestionsRequest.current?.abort();
+    suggestionsRequest.current = null;
+    setSuggestions([]);
+    setSuggestionsLoading(false);
+    setSuggestionsOpen(false);
+    setActiveSuggestion(-1);
+  }
+
+  useEffect(() => {
+    if (!showSearch || pathname === "/wishlist") {
+      return;
+    }
+
+    const query = search.trim();
+    if (query.length < 2) {
+      return;
+    }
+    if (submittedQuery.current === search.trim()) {
+      return;
+    }
+
+    if (suggestionsTimer.current) window.clearTimeout(suggestionsTimer.current);
+    suggestionsRequest.current?.abort();
+    suggestionsTimer.current = window.setTimeout(async () => {
+      if (submittedQuery.current === search.trim()) return;
+      const version = ++autocompleteVersion.current;
+      const controller = new AbortController();
+      suggestionsRequest.current = controller;
+      setSuggestions([]);
+      setSuggestionsLoading(true);
+      setSuggestionsOpen(true);
+      try {
+        const response = await axios.get(`${api}/products`, {
+          params: { search: search.trim() },
+          signal: controller.signal,
+        });
+        const listings = mapCatalogListings(getCatalogProducts(response.data?.data))
+          .filter((item) => !isUpcoming(item.badges) && item.variants.some((variant) => variant.stock > 0));
+        const seen = new Set<string>();
+        const next = listings
+          .filter((item) => matchesSearchText(
+            [item.productName, item.subProductName, item.categoryName, ...item.badges],
+            query,
+          ))
+          .map((item): SearchSuggestion => ({
+            id: item.subProductId,
+            label: formatProductDisplayName(item.productName, item.subProductName),
+            href: `/products/${item.productId}?subProductId=${item.subProductId}`,
+          }))
+          .filter((item) => !seen.has(item.id) && seen.add(item.id))
+          .slice(0, 8);
+        if (!controller.signal.aborted && version === autocompleteVersion.current) {
+          setSuggestions(next);
+          setActiveSuggestion(-1);
+        }
+      } catch {
+        if (!controller.signal.aborted && version === autocompleteVersion.current) setSuggestions([]);
+      } finally {
+        if (!controller.signal.aborted && version === autocompleteVersion.current) setSuggestionsLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      if (suggestionsTimer.current) window.clearTimeout(suggestionsTimer.current);
+      suggestionsRequest.current?.abort();
+      autocompleteVersion.current += 1;
+    };
+  }, [pathname, search, showSearch]);
+
+  useEffect(() => {
+    const close = (event: MouseEvent) => {
+      if (!searchBoxRef.current?.contains(event.target as Node)) {
+        closeSuggestions();
+      }
+    };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, []);
+
+  function prepareNavigation() {
+    closeSuggestions();
+    setSubmittedQueryState(null);
+    setSearch("");
+    onNavigateCleanup?.();
+  }
+
+  function clearSearch() {
+    submittedQuery.current = null;
+    setSubmittedQueryState(null);
+    closeSuggestions();
+    setSearch("");
+    onSearchChange?.("");
+    onClearSearch?.();
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete("q");
+    const destination = url.pathname + (url.search ? url.search : "") + (url.hash || "");
+    if (pathname === "/wishlist") {
+      window.dispatchEvent(new Event("wishlistSearchClear"));
+    }
+    if (destination !== window.location.pathname + window.location.search + window.location.hash) {
+      router.push(destination);
+    }
+  }
+
+  function selectSuggestion(suggestion: SearchSuggestion) {
+    submittedQuery.current = suggestion.label;
+    setSubmittedQueryState(suggestion.label);
+    closeSuggestions();
+    setSearch(suggestion.label);
+    router.push(suggestion.href);
+  }
 
   useEffect(() => {
     if (pathname === "/home" && new URLSearchParams(window.location.search).get("orders") === "1") {
@@ -288,9 +425,9 @@ export function Navigation({
                                 : undefined
                             }
                             onClick={() => {
+                              prepareNavigation();
                               scrollToArrivals.current =
                                 home && href === "/home#new";
-                              setSearch("");
                             }}
                           >
                             <Icon />
@@ -304,7 +441,7 @@ export function Navigation({
                     <h3 className={menuHeading}>My Account</h3>
                     {!authenticated && (
                       <SheetClose asChild>
-                        <Link href="/auth/login" className={mobileItem}>
+                        <Link href="/auth/login" className={mobileItem} onClick={prepareNavigation}>
                           <UserRound />
                           Sign In
                         </Link>
@@ -316,6 +453,7 @@ export function Navigation({
                           href={profile}
                           className={mobileItem}
                           aria-current={pathname === profile ? "page" : undefined}
+                          onClick={prepareNavigation}
                         >
                           <UserRound />
                           My Profile
@@ -324,7 +462,10 @@ export function Navigation({
                     )}
                     <SheetClose
                       className={mobileItem}
-                      onClick={() => setOrdersOpen(true)}
+                      onClick={() => {
+                        prepareNavigation();
+                        setOrdersOpen(true);
+                      }}
                     >
                       <PackageCheck />
                       Orders
@@ -334,7 +475,10 @@ export function Navigation({
                       aria-current={
                         pathname === "/wishlist" ? "page" : undefined
                       }
-                      onClick={() => visit("/wishlist")}
+                      onClick={() => {
+                        prepareNavigation();
+                        void visit("/wishlist");
+                      }}
                     >
                       <Heart />
                       Wishlist
@@ -342,7 +486,10 @@ export function Navigation({
                     <SheetClose
                       className={mobileItem}
                       aria-current={pathname === "/cart" ? "page" : undefined}
-                      onClick={() => visit("/cart")}
+                      onClick={() => {
+                        prepareNavigation();
+                        void visit("/cart");
+                      }}
                     >
                       <ShoppingCart />
                       Cart
@@ -355,6 +502,7 @@ export function Navigation({
                           pathname === "/my-referral" ? "page" : undefined
                         }
                         onClick={(event) => {
+                          prepareNavigation();
                           if (!authenticated) {
                             event.preventDefault();
                             void visit("/my-referral");
@@ -366,7 +514,10 @@ export function Navigation({
                       </Link>
                     </SheetClose>}
                     {authenticated && (
-                      <SheetClose className={mobileItem} onClick={logout}>
+                      <SheetClose className={mobileItem} onClick={() => {
+                        prepareNavigation();
+                        void logout();
+                      }}>
                         <LogOut />
                         Sign Out
                       </SheetClose>
@@ -375,7 +526,7 @@ export function Navigation({
                   <section className="py-2">
                     <h3 className={menuHeading}>Support</h3>
                     <SheetClose asChild>
-                      <Link href="/contact-us" className={mobileItem}>
+                      <Link href="/contact-us" className={mobileItem} onClick={prepareNavigation}>
                         <Headset />
                         Customer Support
                       </Link>
@@ -411,13 +562,13 @@ export function Navigation({
                   {authenticated ? (
                     <>
                       <DropdownMenuItem asChild className={menuItem}>
-                        <Link href={profile}>
+                        <Link href={profile} onClick={prepareNavigation}>
                           <UserRound className="size-[18px] text-brand-forest" />
                           My Profile
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild className={menuItem}>
-                        <Link href="/my-referral">
+                        <Link href="/my-referral" onClick={prepareNavigation}>
                           <UsersRound className="size-[18px] text-brand-forest" />
                           My Referrals
                         </Link>
@@ -425,7 +576,7 @@ export function Navigation({
                     </>
                   ) : (
                     <DropdownMenuItem asChild className={menuItem}>
-                      <Link href="/auth/login">
+                      <Link href="/auth/login" onClick={prepareNavigation}>
                         <UserRound className="size-[18px] text-brand-forest" />
                         Sign In
                       </Link>
@@ -438,7 +589,7 @@ export function Navigation({
                     Support
                   </DropdownMenuLabel>
                   <DropdownMenuItem asChild className={menuItem}>
-                    <Link href="/contact-us">
+                    <Link href="/contact-us" onClick={prepareNavigation}>
                       <Headset className="size-[18px] text-brand-forest" />
                       Customer Support
                     </Link>
@@ -456,7 +607,7 @@ export function Navigation({
               href="/home"
               aria-label="Protein Bay home"
               className="shrink-0"
-              onClick={() => setSearch("")}
+              onClick={prepareNavigation}
             >
               <Image
                 src="/images/protein-bay-logo.jpeg"
@@ -475,7 +626,7 @@ export function Navigation({
                   key={url}
                   href={url}
                   aria-current={pathname === url ? "page" : undefined}
-                  onClick={() => setSearch("")}
+                  onClick={prepareNavigation}
                   className="flex min-h-11 items-center rounded-xl px-2 motion-safe:transition-transform motion-safe:duration-200 motion-safe:hover:scale-[1.10]"
                 >
                   {label}
@@ -542,9 +693,17 @@ export function Navigation({
             </div>
           </div>
           {showSearch && <form
+            ref={searchBoxRef}
             role="search"
             onSubmit={(event) => {
               event.preventDefault();
+              if (activeSuggestion >= 0 && suggestions[activeSuggestion]) {
+                selectSuggestion(suggestions[activeSuggestion]);
+                return;
+              }
+              submittedQuery.current = search.trim();
+              setSubmittedQueryState(search.trim());
+              closeSuggestions();
               const query = search.trim();
               if (!query) {
                 event.currentTarget.querySelector("input")?.focus();
@@ -559,21 +718,52 @@ export function Navigation({
                 );
               }
             }}
-            className="mx-auto flex w-[calc(100%-2rem)] mb-2.5 max-w-[44rem] items-center rounded-[var(--brand-radius-control)] border border-[var(--brand-border-subtle)] bg-brand-cream transition-colors lg:mb-3"
+            className="relative mx-auto mb-2.5 flex w-[calc(100%-2rem)] max-w-[44rem] items-center rounded-[var(--brand-radius-control)] border border-[var(--brand-border-subtle)] bg-brand-cream transition-colors lg:mb-3"
           >
             <input
               id="catalog-search"
-              type="search"
+              type="text"
               aria-label="Search products and categories"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={suggestionsOpen}
+              aria-controls="catalog-search-suggestions"
+              aria-activedescendant={activeSuggestion >= 0 ? `catalog-suggestion-${activeSuggestion}` : undefined}
               placeholder="Search products and categories"
               value={search}
               onChange={(e) => {
                 const value = e.target.value;
+                if (submittedQuery.current !== null && value.trim() !== submittedQuery.current) {
+                  submittedQuery.current = null;
+                  setSubmittedQueryState(null);
+                }
+                if (value.trim().length < 2) closeSuggestions();
                 setSearch(value);
                 onSearchChange?.(value);
               }}
-              className="h-11 min-w-0 flex-1 bg-transparent px-3 text-base text-brand-charcoal placeholder:text-sm placeholder:text-brand-charcoal/70 sm:px-5 sm:placeholder:text-base"
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown" && suggestions.length) {
+                  event.preventDefault();
+                  setActiveSuggestion((index) => (index + 1) % suggestions.length);
+                } else if (event.key === "ArrowUp" && suggestions.length) {
+                  event.preventDefault();
+                  setActiveSuggestion((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
+                } else if (event.key === "Escape") {
+                  closeSuggestions();
+                }
+              }}
+              className="h-11 min-w-0 flex-1 bg-transparent px-3 text-base text-brand-charcoal outline-none transition-colors placeholder:text-sm placeholder:text-brand-charcoal/70 focus:bg-white/40 sm:px-5 sm:placeholder:text-base"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={clearSearch}
+                className="mr-1 grid size-9 shrink-0 place-items-center rounded-full text-brand-forest transition-colors hover:bg-brand-forest/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-forest/30"
+              >
+                <X size={16} aria-hidden />
+              </button>
+            )}
             <Button
               type="submit"
               aria-label="Search"
@@ -583,6 +773,31 @@ export function Navigation({
               <Search size={18} />
               <span className="hidden sm:inline">Search</span>
             </Button>
+            {pathname !== "/wishlist" && suggestionsOpen && submittedQueryState !== search.trim() && (
+              <div
+                id="catalog-search-suggestions"
+                role="listbox"
+                className="absolute inset-x-0 top-[calc(100%+0.4rem)] z-50 overflow-hidden rounded-xl border border-brand-border bg-white p-1.5 text-left shadow-lg shadow-brand-forest/10 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-150"
+              >
+                {suggestionsLoading && <p className="px-3 py-3 text-sm text-brand-muted">Searching products...</p>}
+                {!suggestionsLoading && suggestions.map((suggestion, index) => (
+                  <button
+                    key={suggestion.id}
+                    id={`catalog-suggestion-${index}`}
+                    type="button"
+                    role="option"
+                    aria-selected={activeSuggestion === index}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => selectSuggestion(suggestion)}
+                    className={`flex min-h-11 w-full items-center rounded-lg px-3 text-sm font-medium text-brand-charcoal transition-colors ${activeSuggestion === index ? "bg-brand-cream text-brand-forest" : "hover:bg-brand-cream hover:text-brand-forest"}`}
+                  >
+                    <Search size={15} className="mr-2 shrink-0 text-brand-forest" aria-hidden />
+                    <span className="truncate">{suggestion.label}</span>
+                  </button>
+                ))}
+                {!suggestionsLoading && suggestions.length === 0 && <p className="px-3 py-3 text-sm text-brand-muted">No matching products found.</p>}
+              </div>
+            )}
           </form>}
         </header>
       </TooltipProvider>

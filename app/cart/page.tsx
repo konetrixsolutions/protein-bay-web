@@ -4,17 +4,19 @@ import { ShopLoading, ShopError } from "../ShopState";
 import { toast } from "react-toastify";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { FaLock, FaRegTrashAlt, FaShieldAlt, FaTag } from "react-icons/fa";
-import { FiGift, FiInfo } from "react-icons/fi";
+import { FiArrowRight, FiGift, FiHome, FiInfo } from "react-icons/fi";
 import { IoChevronDown, IoChevronUp } from "react-icons/io5";
 import { PiShoppingCartBold } from "react-icons/pi";
 import { MdOutlineLocalShipping } from "react-icons/md";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import axios from "axios";
 import { getCartItems } from "@/lib/cartApi";
+import { formatGrams } from "@/lib/catalog";
 import {
   hasAuthSession,
   redirectToLogin,
@@ -27,6 +29,18 @@ type CartItem = {
   name: string;
   subtitle: string;
   price: number;
+  mrp?: number;
+  variantId: string;
+  variants: Array<{
+    id: string;
+    name: string;
+    packageSize: number;
+    packageUnit: string;
+    stock: number;
+    price: number;
+    mrp: number;
+    isActive: boolean;
+  }>;
   quantity: number;
   image: string;
   badge?: string;
@@ -76,8 +90,9 @@ const Cart = () => {
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [currentTime] = useState(() => new Date().getTime());
 
-  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(true);
 
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
 
@@ -236,6 +251,26 @@ const Cart = () => {
     }
   };
 
+  const changeVariant = async (itemId: string, productVariantId: string) => {
+    if (!productVariantId || updatingItemId === itemId) return;
+    try {
+      setUpdatingItemId(itemId);
+      await axios.patch(
+        `${API_URL}/cart/items/${itemId}/variant`,
+        { productVariantId },
+        { withCredentials: true },
+      );
+      await fetchCartItems();
+    } catch (error) {
+      const message = axios.isAxiosError(error)
+        ? error.response?.data?.message
+        : undefined;
+      toast.error(message || "Unable to change this package.");
+    } finally {
+      setUpdatingItemId(null);
+    }
+  };
+
   const getCouponDiscount = (selectedCoupon: Coupon) => {
     const fixedDiscount =
       selectedCoupon.discountAmount ??
@@ -372,6 +407,33 @@ const Cart = () => {
     setCouponError("");
   };
 
+  const getCouponUnavailableReason = (availableCoupon: Coupon) => {
+    const minimum = availableCoupon.minOrderAmount ?? availableCoupon.minimumOrderAmount;
+    if (availableCoupon.isActive === false) return "Unavailable";
+    if (availableCoupon.startsAt && new Date(availableCoupon.startsAt).getTime() > currentTime) return "Not active yet";
+    if (availableCoupon.expiresAt && new Date(availableCoupon.expiresAt).getTime() < currentTime) return "Expired";
+    if (minimum !== undefined && subtotal < Number(minimum)) return `Requires ₹${Number(minimum)} minimum order`;
+    return null;
+  };
+
+  const getCouponDescription = (availableCoupon: Coupon) => {
+    const minimum = availableCoupon.minOrderAmount ?? availableCoupon.minimumOrderAmount;
+    const maximum = availableCoupon.maxDiscount ?? availableCoupon.maximumDiscountAmount;
+    const type = (availableCoupon.discountType ?? availableCoupon.type ?? "").toUpperCase();
+    const value = availableCoupon.percentage ?? availableCoupon.discountValue ?? availableCoupon.discount ?? availableCoupon.value ?? 0;
+    if (type === "PERCENTAGE" || type === "PERCENT") {
+      return `Get ${value}% OFF${minimum ? ` on orders above ₹${minimum}` : " on eligible orders"}${maximum ? `. Save up to ₹${maximum}!` : "!"}`;
+    }
+    return `Enjoy ₹${value} OFF${minimum ? ` when your order reaches ₹${minimum}` : " on your order"}.`;
+  };
+
+  const formatVariantLabel = (variant: CartItem["variants"][number]) =>
+    formatGrams(variant.packageSize * (variant.packageUnit.toLowerCase() === "kg" ? 1000 : 1));
+
+  const eligibleCoupons = coupons.filter(
+    (availableCoupon) => !getCouponUnavailableReason(availableCoupon),
+  );
+
   if (loading) return <ShopLoading label="Loading your cart" />;
   if (loadError) return <ShopError message="We couldn't load your cart." />;
 
@@ -410,28 +472,45 @@ const Cart = () => {
       <div className="shop-wrap">
         {/* PAGE HEADER */}
 
-        <div>
-          <h1 className="shop-title">
-            My Cart{" "}
-            <span className="text-brand-muted">
+        <nav className="mb-7 flex items-center gap-2 text-sm text-brand-muted" aria-label="Breadcrumb">
+          <Link href="/home" className="inline-flex items-center gap-2 font-medium transition-colors hover:text-brand-forest">
+            <FiHome size={15} className="text-brand-forest" />
+            Home
+          </Link>
+          <span aria-hidden="true">›</span>
+          <span className="font-semibold text-brand-charcoal">My Cart</span>
+        </nav>
+
+        <div className="border-b border-brand-border/70 pb-6">
+          <div className="flex items-center gap-4">
+            <div className="hidden h-[4.25rem] w-[4.25rem] shrink-0 items-center justify-center rounded-2xl bg-accent text-brand-forest sm:flex">
+              <PiShoppingCartBold size={28} />
+            </div>
+            <div>
+          <p className="shop-kicker">Your basket</p>
+          <h1 className="mt-2 shop-title">
+            Your Cart{" "}
+            <span className="text-brand-forest">
               ({totalItems} {totalItems === 1 ? "Item" : "Items"})
             </span>
           </h1>
 
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-2 max-w-xl text-sm text-brand-muted">
             Review your items and proceed to checkout.
           </p>
+            </div>
+          </div>
         </div>
 
         {/* MAIN GRID */}
 
-        <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
+        <div className="mt-7 grid items-start gap-6 xl:grid-cols-[minmax(0,1.95fr)_minmax(330px,0.85fr)]">
           {/* LEFT - CART ITEMS */}
 
-          <section className="rounded-2xl border border-brand-border bg-white p-4 shadow-sm sm:p-6">
+          <section className="rounded-[1.75rem] border border-brand-border bg-white p-4 shadow-[0_14px_40px_rgba(35,53,43,0.07)] sm:p-6 lg:p-7">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-brand-charcoal">
-                Cart Items
+                Items in your cart
               </h2>
 
               <span className="text-xs font-medium text-muted-foreground">
@@ -439,156 +518,96 @@ const Cart = () => {
               </span>
             </div>
 
-            {/* Items */}
-
-            <div className="mt-5 space-y-3">
-              {cartItems.map((item) => {
-                const isUpdating = updatingItemId === item.id;
-
-                return (
-                  <div
-                    key={item.id}
-                    onClick={(e) => {
-                      const target = e.target as HTMLElement;
-                      if (
-                        target.closest("a") ||
-                        target.closest("button") ||
-                        target.closest("input")
-                      ) {
-                        return;
-                      }
-
-                      try {
-                        // navigate to product page
-                        window.location.href = `/products/${item.productId}`;
-                      } catch {}
-                    }}
-                    className="rounded-2xl border border-brand-border bg-white p-3 transition-all duration-200 sm:p-4"
-                  >
-                    <div className="grid grid-cols-[76px_minmax(0,1fr)] gap-3 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-5">
-                      {/* PRODUCT IMAGE */}
-
-                      <Link
-                        href={`/products/${item.productId}`}
-                        className="relative aspect-square overflow-hidden rounded-xl bg-brand-cream"
-                      >
-                        <Image
-                          src={item.image}
-                          alt={item.name}
-                          fill
-                          className="object-contain p-2 transition-transform duration-300 sm:p-4"
-                        />
-                      </Link>
-
-                      {/* PRODUCT INFORMATION */}
-
-                      <div className="min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <Link
-                            href={`/products/${item.productId}`}
-                            className="min-w-0"
-                          >
-                            <h3 className="text-sm font-bold text-brand-charcoal sm:text-base">
-                              {item.name}
-                            </h3>
-
-                            <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-                              {item.subtitle}
-                            </p>
-                          </Link>
-                        </div>
-
-                        {/* Badge */}
-
-                        {item.badge && (
-                          <div className="mt-2 inline-flex rounded-lg border border-brand-border bg-brand-cream px-2.5 py-1 text-[11px] font-medium text-brand-forest">
-                            {item.badge}
-                          </div>
-                        )}
-
-                        {/* Bottom section */}
-
-                        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                          {/* Price */}
-
-                          <div>
-                            <p className="text-base font-bold text-brand-charcoal">
+            <div className="mt-5 overflow-hidden rounded-2xl border border-brand-border">
+              <div className="hidden grid-cols-[minmax(300px,1fr)_172px_95px_132px_78px_48px] gap-3 border-b border-brand-border bg-brand-cream/60 px-5 py-4 text-sm font-bold text-brand-forest xl:grid">
+                <span>Product</span><span>Variant</span><span>Price</span><span>Quantity</span><span>Total</span><span aria-hidden="true" />
+              </div>
+              <div className="divide-y divide-brand-border">
+                {cartItems.map((item) => {
+                  const isUpdating = updatingItemId === item.id;
+                  return (
+                    <Fragment key={item.id}>
+                      <div className="rounded-xl bg-white p-3 transition-colors hover:bg-brand-cream/30 sm:hidden">
+                        <Link href={`/products/${item.productId}`} className="flex min-w-0 items-center gap-3">
+                          <span className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-xl bg-brand-cream">
+                            <Image src={item.image} alt={item.name} fill className="object-cover object-center" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block whitespace-normal break-normal text-sm font-bold leading-5 text-brand-charcoal">{item.name}</span>
+                            <Select value={item.variantId} onValueChange={(value) => changeVariant(item.id, value)} disabled={isUpdating}>
+                              <SelectTrigger aria-label={`Select package for ${item.name}`} className="mt-1 h-10 w-[115px] max-w-full rounded-lg border-brand-border bg-brand-cream px-2 text-xs font-semibold text-brand-forest">
+                                <SelectValue placeholder={item.subtitle || "Package"} />
+                              </SelectTrigger>
+                              <SelectContent position="popper" className="border-brand-border bg-white p-1 shadow-xl">
+                                {item.variants.length > 0 ? item.variants.map((variant) => <SelectItem key={variant.id} value={variant.id} disabled={variant.stock < item.quantity} className="px-3 py-3 text-sm data-[highlighted]:bg-accent data-[highlighted]:text-brand-forest data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-brand-forest">{formatVariantLabel(variant)}{variant.stock < item.quantity ? " (Unavailable)" : ""}</SelectItem>) : <SelectItem value={item.variantId} className="px-3 py-3">{item.subtitle || "Package"}</SelectItem>}
+                              </SelectContent>
+                            </Select>
+                            <span className="mt-1 flex items-center gap-2 text-sm font-bold text-brand-charcoal">
                               ₹{item.price}
-                            </p>
-
-                            <Button
-                              onClick={() => removeItem(item.id)}
-                              disabled={isUpdating}
-                              variant="outline"
-                              className="mt-2"
-                            >
-                              <FaRegTrashAlt size={10} />
-                              {isUpdating ? "Removing..." : "Remove"}
-                            </Button>
+                              {item.mrp !== undefined && item.mrp > item.price && <span className="text-xs font-normal text-brand-muted line-through">₹{item.mrp}</span>}
+                            </span>
+                          </span>
+                        </Link>
+                        <div className="mt-3 flex min-w-0 items-center justify-between gap-2 border-t border-brand-border pt-3">
+                          <div className="flex h-10 shrink-0 items-center overflow-hidden rounded-lg border border-brand-border">
+                            <Button onClick={() => updateQuantity(item.id, item.quantity - 1)} disabled={item.quantity <= 1 || isUpdating} variant="ghost" aria-label="Decrease quantity" className="size-10 p-0 text-brand-forest">−</Button>
+                            <span className="flex h-8 min-w-8 items-center justify-center border-x border-brand-border px-2 text-[15px] font-bold text-brand-charcoal">{isUpdating ? "..." : item.quantity}</span>
+                            <Button onClick={() => updateQuantity(item.id, item.quantity + 1)} disabled={isUpdating} variant="ghost" aria-label="Increase quantity" className="size-10 p-0 text-brand-forest">+</Button>
                           </div>
-
-                          {/* Quantity + Total */}
-
-                          <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto sm:justify-end sm:gap-5">
-                            {/* Quantity */}
-
-                            <div className="flex h-11 shrink-0 items-center overflow-hidden rounded-lg border border-brand-border">
-                              <Button
-                                onClick={() =>
-                                  updateQuantity(item.id, item.quantity - 1)
-                                }
-                                disabled={item.quantity <= 1 || isUpdating}
-                                variant="ghost"
-                                aria-label="Decrease quantity"
-                                className="size-11 p-0 text-brand-forest"
-                              >
-                                −
-                              </Button>
-
-                              <span className="flex h-9 min-w-9 shrink-0 items-center justify-center border-x border-brand-border px-2 text-sm font-semibold text-brand-charcoal">
-                                {isUpdating ? "..." : item.quantity}
-                              </span>
-
-                              <Button
-                                onClick={() =>
-                                  updateQuantity(item.id, item.quantity + 1)
-                                }
-                                disabled={isUpdating}
-                                variant="ghost"
-                                aria-label="Increase quantity"
-                                className="size-11 p-0 text-brand-forest"
-                              >
-                                +
-                              </Button>
-                            </div>
-
-                            {/* Item total */}
-
-                            <p className="min-w-[70px] shrink-0 text-right text-sm font-bold text-brand-charcoal sm:text-base">
-                              ₹{item.price * item.quantity}
-                            </p>
-                          </div>
+                          <p className="min-w-0 text-sm font-bold text-brand-charcoal">₹{item.price * item.quantity}</p>
+                          <Button onClick={() => removeItem(item.id)} disabled={isUpdating} variant="ghost" aria-label={isUpdating ? "Removing item" : `Remove ${item.name}`} title="Remove item" className="h-9 w-9 shrink-0 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"><FaRegTrashAlt size={14} /></Button>
                         </div>
                       </div>
+                      <div className="hidden min-w-0 grid-cols-1 gap-4 bg-white p-5 transition-colors hover:bg-brand-cream/30 sm:grid sm:grid-cols-2 xl:grid-cols-[minmax(300px,1fr)_172px_95px_132px_78px_48px] xl:items-center xl:px-5">
+                      <Link href={`/products/${item.productId}`} className="col-span-1 flex min-w-0 items-center gap-3 sm:col-span-2 xl:col-span-1">
+                        <span className="relative size-[4.75rem] shrink-0 overflow-hidden rounded-xl bg-brand-cream xl:size-[5.5rem]">
+                          <Image src={item.image} alt={item.name} fill className="object-cover object-center" />
+                        </span>
+                        <span className="min-w-0 break-normal [overflow-wrap:normal]">
+                          <span className="block whitespace-normal text-base font-bold text-brand-charcoal sm:text-lg">{item.name}</span>
+                          {item.badge && <span className="mt-1 inline-flex rounded-full bg-brand-cream px-2 py-0.5 text-[10px] font-semibold text-brand-forest">{item.badge}</span>}
+                        </span>
+                      </Link>
+                      <Select value={item.variantId} onValueChange={(value) => changeVariant(item.id, value)} disabled={isUpdating}>
+                      <SelectTrigger aria-label={`Select package for ${item.name}`} className="!h-11 w-[115px] min-w-[115px] shrink-0 rounded-lg border-brand-border bg-white px-4 py-0 text-sm font-semibold text-brand-charcoal">
+                          <SelectValue placeholder={item.subtitle || "Package"} />
+                        </SelectTrigger>
+                        <SelectContent position="popper" className="border-brand-border bg-white p-1 shadow-xl">
+                          {item.variants.length > 0 ? item.variants.map((variant) => <SelectItem key={variant.id} value={variant.id} disabled={variant.stock < item.quantity} className="px-3 py-3 text-sm data-[highlighted]:bg-accent data-[highlighted]:text-brand-forest data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-brand-forest">{formatVariantLabel(variant)}{variant.stock < item.quantity ? " (Unavailable)" : ""}</SelectItem>) : <SelectItem value={item.variantId} className="px-3 py-3">{item.subtitle || "Package"}</SelectItem>}
+                        </SelectContent>
+                      </Select>
+                      <span className="flex items-center gap-2 text-sm font-bold text-brand-charcoal">₹{item.price}{item.mrp !== undefined && item.mrp > item.price && <span className="text-xs font-normal text-brand-muted line-through">₹{item.mrp}</span>}</span>
+                      <div className="flex items-center justify-between gap-3 xl:justify-start">
+                        <div className="flex h-[42px] items-center overflow-hidden rounded-lg border border-brand-border">
+                          <Button onClick={() => updateQuantity(item.id, item.quantity - 1)} disabled={item.quantity <= 1 || isUpdating} variant="ghost" aria-label="Decrease quantity" className="size-[42px] p-0 text-brand-forest">−</Button>
+                          <span className="flex h-8 min-w-8 items-center justify-center border-x border-brand-border px-2 text-[15px] font-bold text-brand-charcoal">{isUpdating ? "..." : item.quantity}</span>
+                          <Button onClick={() => updateQuantity(item.id, item.quantity + 1)} disabled={isUpdating} variant="ghost" aria-label="Increase quantity" className="size-[42px] p-0 text-brand-forest">+</Button>
+                        </div>
+                      </div>
+                      <div className="flex items-center"><p className="text-base font-bold text-brand-charcoal">₹{item.price * item.quantity}</p></div>
+                      <div className="flex items-center justify-end">
+                        <Button onClick={() => removeItem(item.id)} disabled={isUpdating} variant="ghost" aria-label={isUpdating ? "Removing item" : `Remove ${item.name}`} title="Remove item" className="h-9 w-9 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"><FaRegTrashAlt size={14} /></Button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                    </Fragment>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Secure checkout */}
 
-            <div className="mt-5 flex items-center gap-3 rounded-xl border border-brand-border bg-brand-cream px-4 py-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-brand-forest">
-                <FaShieldAlt size={17} />
+            <div className="mt-5 flex items-center gap-4 rounded-2xl border border-brand-border bg-accent/60 px-5 py-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/70 text-brand-forest">
+                <FaShieldAlt size={23} />
               </div>
 
               <div>
-                <p className="text-xs font-bold text-brand-forest">
+                <p className="text-sm font-bold text-brand-forest">
                   100% Secure Checkout
                 </p>
 
-                <p className="mt-0.5 text-[11px] text-muted-foreground sm:text-xs">
+                <p className="mt-1 text-xs text-brand-muted sm:text-sm">
                   Your payments and personal details are safe with us.
                 </p>
               </div>
@@ -597,8 +616,8 @@ const Cart = () => {
 
           {/* RIGHT - ORDER SUMMARY */}
 
-          <aside className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:overscroll-contain">
-            <section className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-6">
+          <aside className="xl:sticky xl:top-24">
+            <section className="rounded-[1.75rem] border border-brand-border bg-white p-5 shadow-[0_14px_40px_rgba(35,53,43,0.07)] sm:p-6 lg:p-7">
               {/* Header */}
 
               <div className="flex items-center justify-between">
@@ -613,7 +632,7 @@ const Cart = () => {
                   variant="ghost"
                   aria-expanded={mobileSummaryOpen}
                   aria-label="Toggle order summary"
-                  className="lg:hidden"
+                  className="xl:hidden"
                 >
                   {mobileSummaryOpen ? (
                     <IoChevronUp size={16} />
@@ -628,7 +647,7 @@ const Cart = () => {
               <div
                 className={`${
                   mobileSummaryOpen ? "block" : "hidden"
-                } mt-5 lg:block`}
+                } mt-5 xl:block`}
               >
                 {/* Price Breakdown */}
 
@@ -662,7 +681,7 @@ const Cart = () => {
 
                   {couponDiscount > 0 && (
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-brand-muted">Coupon Discount</span>
+                      <span className="text-brand-muted">Savings</span>
 
                       <span className="font-semibold text-brand-forest">
                         -₹
@@ -699,29 +718,28 @@ const Cart = () => {
 
                 {/* COUPON */}
 
-                <div className="mt-5 overflow-hidden rounded-[26px] border border-brand-border bg-brand-cream p-3.5 shadow-sm">
+                <div className="mt-5 overflow-hidden rounded-2xl border border-brand-border bg-brand-cream/70 p-3.5 shadow-sm">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      {/* <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-accent text-brand-forest shadow-sm ring-1 ring-[#dfe8db]">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-accent text-brand-forest shadow-sm ring-1 ring-[#dfe8db]">
                         <FaTag size={13} />
-                      </div> */}
+                      </div>
 
                       <div>
-                        {/* <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-muted">
-                          Offers
-                        </p> */}
-                        {/* <p className="text-xs font-bold text-brand-charcoal">
-                          Have a Coupon Code?
-                        </p> */}
+                        <p className="text-base font-bold text-brand-forest">
+                          Exclusive Offers
+                        </p>
+                        <p className="mt-0.5 text-sm text-brand-charcoal">
+                          Discover savings available on your order.
+                        </p>
                       </div>
                     </div>
 
-                    {/* {coupons.length > 0 && (
-                      <span className="rounded-full border border-brand-border bg-white/80 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-brand-forest">
-                        {coupons.length}{" "}
-                        {coupons.length === 1 ? "offer" : "offers"}
+                    {eligibleCoupons.length > 0 && (
+                      <span className="rounded-full border border-brand-border bg-white px-3 py-1 text-xs font-bold text-brand-forest">
+                        {eligibleCoupons.length} {eligibleCoupons.length === 1 ? "offer" : "offers"}
                       </span>
-                    )} */}
+                    )}
                   </div>
 
                   {appliedCoupon ? (
@@ -748,35 +766,35 @@ const Cart = () => {
                     </div>
                   ) : (
                     <>
-                      {coupons.length > 0 && (
-                        <div className="">
-                          {coupons.length > 1 ? (
+                      {eligibleCoupons.length > 0 && (
+                        <div className="mt-4">
+                          {eligibleCoupons.length > 1 ? (
                             <>
                               <button
                                 type="button"
                                 onClick={() =>
                                   setShowCouponList((value) => !value)
                                 }
-                                className="flex w-full items-center justify-between rounded-2xl border border-brand-border bg-brand-cream px-3.5 py-3 text-left shadow-sm transition-all "
+                                className="flex w-full items-center justify-between rounded-2xl border border-brand-border bg-brand-cream px-4 py-4 text-left shadow-sm transition-all"
                               >
                                 <div className="flex items-center gap-3">
-                                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-brand-forest ring-1 ring-[#dfe8db]">
-                                    <FaTag size={12} />
+                                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-brand-forest ring-1 ring-[#dfe8db]">
+                                    <FaTag size={15} />
                                   </div>
 
                                   <div>
-                                    <p className="text-[11px] font-bold text-brand-charcoal">
+                                    <p className="text-sm font-semibold text-brand-charcoal">
                                       View coupons & apply
                                     </p>
-                                    <p className="text-[11px] text-brand-muted">
-                                      {coupons.length} offers available
+                                    <p className="text-[13px] text-brand-muted">
+                                      {eligibleCoupons.length} offers available
                                     </p>
                                   </div>
                                 </div>
 
                                 <div className="flex items-center gap-2">
-                                  <span className="rounded-full bg-accent px-2 py-1 text-[11px] font-bold text-brand-forest">
-                                    {coupons.length}
+                                  <span className="rounded-full bg-accent px-2.5 py-1 text-[13px] font-bold text-brand-forest">
+                                    {eligibleCoupons.length}
                                   </span>
                                   <span className="text-brand-forest">
                                     {showCouponList ? (
@@ -789,14 +807,10 @@ const Cart = () => {
                               </button>
 
                               {showCouponList && (
-                                <div className="mt-3 space-y-2 rounded-2xl border border-brand-border bg-white/80 p-2.5 shadow-inner shadow-[#edf4e9]">
-                                  {coupons.map((availableCoupon) => {
-                                    const minimumOrderAmount =
-                                      availableCoupon.minOrderAmount ??
-                                      availableCoupon.minimumOrderAmount;
-                                    const maxDiscountAmount =
-                                      availableCoupon.maxDiscount ??
-                                      availableCoupon.maximumDiscountAmount;
+                                <div className="mt-3 space-y-3 rounded-2xl border border-brand-border bg-white/80 p-3 shadow-inner shadow-[#edf4e9]">
+                                  {eligibleCoupons.map((availableCoupon) => {
+                                    const minimumOrderAmount = availableCoupon.minOrderAmount ?? availableCoupon.minimumOrderAmount;
+                                    const maxDiscountAmount = availableCoupon.maxDiscount ?? availableCoupon.maximumDiscountAmount;
 
                                     return (
                                       <button
@@ -809,24 +823,24 @@ const Cart = () => {
                                           setCoupon(availableCoupon.code);
                                           applyCoupon(availableCoupon.code);
                                         }}
-                                        className="group flex w-full items-center justify-between rounded-2xl border border-brand-border bg-brand-cream px-3 py-2.5 text-left transition-all"
+                                        className="group grid w-full grid-cols-[minmax(0,1fr)_72px] items-start gap-x-3 rounded-2xl border border-brand-border bg-brand-cream px-4 py-3.5 text-left shadow-sm transition-all hover:border-brand-forest/30 disabled:cursor-not-allowed disabled:opacity-60"
                                       >
-                                        <div className="flex items-center gap-2.5">
-                                          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-[11px] font-black text-brand-forest">
+                                        <div className="min-w-0">
+                                          <span className="hidden">
                                             SAVE
                                           </span>
 
-                                          <div>
-                                            <span className="block text-xs font-black text-brand-forest">
+                                          <div className="grid flex-1 grid-cols-2 items-center gap-x-3">
+                                            <span className="text-sm font-bold text-brand-forest">
                                               {availableCoupon.code}
                                             </span>
-                                            <span className="mt-0.5 block text-[11px] text-brand-muted">
+                                            <span className="text-right text-base font-bold text-brand-gold">
                                               {availableCoupon.discountType?.toUpperCase() ===
                                               "PERCENTAGE"
                                                 ? `${availableCoupon.discountValue}% off`
                                                 : `₹${availableCoupon.discountValue ?? availableCoupon.discount ?? 0} off`}
                                             </span>
-                                            <span className="mt-0.5 block text-[11px] text-brand-muted">
+                                            <span className="hidden">
                                               {minimumOrderAmount
                                                 ? `Min order: ₹${minimumOrderAmount}`
                                                 : "No min order"}
@@ -834,10 +848,13 @@ const Cart = () => {
                                                 ? ` • Max save: ₹${maxDiscountAmount}`
                                                 : ""}
                                             </span>
+                                            <span className="col-span-2 mt-1 text-[13px] text-brand-charcoal">
+                                              {getCouponDescription(availableCoupon)}
+                                            </span>
                                           </div>
                                         </div>
 
-                                        <span className="rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold text-brand-forest transition-colors">
+                                      <span className="row-start-1 col-start-2 self-center inline-flex h-10 min-w-[72px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-brand-forest px-3 text-xs font-bold text-white transition-colors">
                                           Apply
                                         </span>
                                       </button>
@@ -848,13 +865,9 @@ const Cart = () => {
                             </>
                           ) : (
                             <div className="space-y-2">
-                              {coupons.map((availableCoupon) => {
-                                const minimumOrderAmount =
-                                  availableCoupon.minOrderAmount ??
-                                  availableCoupon.minimumOrderAmount;
-                                const maxDiscountAmount =
-                                  availableCoupon.maxDiscount ??
-                                  availableCoupon.maximumDiscountAmount;
+                              {eligibleCoupons.map((availableCoupon) => {
+                                const minimumOrderAmount = availableCoupon.minOrderAmount ?? availableCoupon.minimumOrderAmount;
+                                const maxDiscountAmount = availableCoupon.maxDiscount ?? availableCoupon.maximumDiscountAmount;
 
                                 return (
                                   <button
@@ -866,24 +879,24 @@ const Cart = () => {
                                       setCoupon(availableCoupon.code);
                                       applyCoupon(availableCoupon.code);
                                     }}
-                                    className="group flex w-full items-center justify-between rounded-2xl border border-brand-border bg-brand-cream px-3 py-2.5 text-left shadow-sm transition-all "
+                                    className="group grid w-full grid-cols-[minmax(0,1fr)_72px] items-start gap-x-3 rounded-2xl border border-brand-border bg-brand-cream px-4 py-3.5 text-left shadow-sm transition-all hover:border-brand-forest/30 disabled:cursor-not-allowed disabled:opacity-60"
                                   >
-                                    <div className="flex items-center gap-2.5">
-                                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-[11px] font-black text-brand-forest">
+                                    <div className="min-w-0">
+                                      <span className="hidden">
                                         SAVE
                                       </span>
 
-                                      <div>
-                                        <span className="block text-xs font-black text-brand-forest">
+                                      <div className="grid flex-1 grid-cols-2 items-center gap-x-3">
+                                        <span className="text-sm font-bold text-brand-forest">
                                           {availableCoupon.code}
                                         </span>
-                                        <span className="mt-0.5 block text-[11px] text-brand-muted">
+                                        <span className="text-right text-base font-bold text-brand-gold">
                                           {availableCoupon.discountType?.toUpperCase() ===
                                           "PERCENTAGE"
                                             ? `${availableCoupon.discountValue}% off`
                                             : `₹${availableCoupon.discountValue ?? availableCoupon.discount ?? 0} off`}
                                         </span>
-                                        <span className="mt-0.5 block text-[11px] text-brand-muted">
+                                        <span className="hidden">
                                           {minimumOrderAmount
                                             ? `Min order: ₹${minimumOrderAmount}`
                                             : "No min order"}
@@ -891,10 +904,13 @@ const Cart = () => {
                                             ? ` • Max save: ₹${maxDiscountAmount}`
                                             : ""}
                                         </span>
+                                        <span className="col-span-2 mt-1 text-[13px] text-brand-charcoal">
+                                          {getCouponDescription(availableCoupon)}
+                                        </span>
                                       </div>
                                     </div>
 
-                                    <span className="rounded-full bg-accent px-2.5 py-1 text-[11px] font-bold text-brand-forest transition-colors">
+                                    <span className="row-start-1 col-start-2 self-center inline-flex h-10 min-w-[72px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-brand-forest px-3 text-xs font-bold text-white transition-colors">
                                       Apply
                                     </span>
                                   </button>
@@ -902,6 +918,13 @@ const Cart = () => {
                               })}
                             </div>
                           )}
+                        </div>
+                      )}
+
+                      {eligibleCoupons.length === 0 && (
+                        <div className="mt-4 rounded-xl border border-dashed border-brand-border bg-white/70 px-4 py-4 text-center">
+                          <p className="text-sm font-semibold text-brand-charcoal">No eligible offers right now</p>
+                          <p className="mt-1 text-xs text-brand-muted">Try another coupon code below or check back later.</p>
                         </div>
                       )}
 
@@ -920,13 +943,13 @@ const Cart = () => {
                               }
                             }}
                             placeholder="Have a Coupon Code?"
-                            className="h-11 min-w-0 flex-1 rounded-2xl border border-brand-border bg-white/90 px-3.5 text-xs font-medium text-brand-charcoal shadow-inner shadow-[#eef5ef] outline-none transition-all placeholder:text-brand-muted "
+                            className="h-12 min-w-0 flex-1 rounded-2xl border border-brand-border bg-white/90 px-4 text-sm font-medium text-brand-charcoal shadow-inner shadow-[#eef5ef] outline-none transition-[border-color,box-shadow] placeholder:text-brand-muted focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20"
                           />
 
                           <Button
                             onClick={() => applyCoupon()}
                             variant="forest"
-                            className="h-11 rounded-2xl px-4 text-xs font-bold shadow-sm"
+                            className="h-12 rounded-2xl px-5 text-sm font-bold shadow-sm"
                           >
                             Apply
                           </Button>
@@ -1022,14 +1045,13 @@ const Cart = () => {
                 >
                   <FaLock size={13} />
                   Proceed to Checkout
+                  <FiArrowRight size={17} />
                 </Button>
 
-                {/* Security */}
-
-                <div className="mt-3 flex items-center justify-center gap-2 text-[11px] text-muted-foreground">
-                  <FaShieldAlt size={12} className="text-brand-forest" />
-
-                  <span>Safe & secure payments. Easy returns.</span>
+                <div className="mt-5 grid grid-cols-3 divide-x divide-brand-border border-t border-brand-border pt-4 text-center">
+                  <div className="px-2 text-[10px] text-brand-muted"><FaShieldAlt size={16} className="mx-auto mb-1 text-brand-forest" /><span>Secure Payments</span></div>
+                  <div className="px-2 text-[10px] text-brand-muted"><MdOutlineLocalShipping size={18} className="mx-auto mb-1 text-brand-forest" /><span>Fast Delivery</span></div>
+                  <div className="px-2 text-[10px] text-brand-muted"><FiGift size={17} className="mx-auto mb-1 text-brand-forest" /><span>Easy Returns</span></div>
                 </div>
               </div>
             </section>

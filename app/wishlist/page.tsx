@@ -18,7 +18,7 @@ import {
   requireAuthentication,
 } from "@/lib/authSession";
 
-import { formatPackageSize, isUpcoming, type CatalogSubProduct } from "@/lib/catalog";
+import { formatPackageSize, formatProductDisplayName, isUpcoming, type CatalogPackageVariant, type CatalogSubProduct } from "@/lib/catalog";
 
 type WishlistRow = {
   id: string;
@@ -46,6 +46,7 @@ type WishlistItem = {
   reviewCount: number;
 
   badges: string[];
+  variants: CatalogPackageVariant[];
 };
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
@@ -59,6 +60,8 @@ const searchableText = (value: unknown): string => {
 const Wishlist = () => {
   const router = useRouter();
   const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const [cartQuantities, setCartQuantities] = useState<Record<string, number>>({});
   const [searchQuery, setSearchQuery] = useState("");
 
   const [loading, setLoading] = useState(true);
@@ -129,8 +132,8 @@ const Wishlist = () => {
 
               href: "/products/" + product.product.id + "?subProductId=" + product.id,
               searchText,
-              name: product.product.name,
-              subtitle: product.name,
+              name: formatProductDisplayName(product.product.name, product.name),
+              subtitle: product.shortDescription || "",
 
               variantId: variant?.id ?? "",
 
@@ -149,11 +152,26 @@ const Wishlist = () => {
               reviewCount: Number(product?.reviewCount ?? 0),
 
               badges: Array.isArray(product?.badges) ? product.badges : [],
+              variants: product.productVariants,
             };
           },
         );
 
         setWishlistItems(mappedItems);
+        setSelectedVariants(Object.fromEntries(mappedItems.map((item) => [item.id, item.variantId])));
+        try {
+          const cartResponse = await axios.get(`${API_URL}/cart`, { withCredentials: true });
+          const cartRows: Array<{ variant?: { id?: string }; quantity?: number }> = Array.isArray(cartResponse.data?.data?.items)
+            ? cartResponse.data.data.items
+            : [];
+          const cartEntries = cartRows
+            .map((row): [string, number] | null => row.variant?.id ? [row.variant.id, Number(row.quantity ?? 0)] : null)
+            .filter((entry): entry is [string, number] => entry !== null);
+          setCartQuantities(Object.fromEntries(cartEntries));
+        } catch {
+          // Wishlist content remains usable if the optional cart synchronisation fails.
+          setCartQuantities({});
+        }
       } catch (error) {
         if (axios.isAxiosError(error) && error.response?.status === 401) {
           clearAuthSession();
@@ -244,6 +262,7 @@ const Wishlist = () => {
         },
       );
       if (response.data?.success) {
+        setCartQuantities((current) => ({ ...current, [item.variantId]: (current[item.variantId] ?? 0) + 1 }));
         toast.success("Item added to cart successfully!");
         window.dispatchEvent(new Event("cartUpdated"));
       } else {
@@ -255,6 +274,33 @@ const Wishlist = () => {
         return;
       }
       toast.error("Unable to add this item.");
+    } finally {
+      setAdding(null);
+    }
+  };
+
+  const updateCartQuantity = async (item: WishlistItem, quantity: number) => {
+    if (!item.variantId) return;
+    const action = { kind: "cart" as const, productVariantId: item.variantId, quantity, mode: "set" as const, returnTo: "/wishlist" };
+    if (!(await requireAuthentication(router, action))) return;
+    try {
+      setAdding(item.id);
+      const current = cartQuantities[item.variantId] ?? 0;
+      if (quantity <= 0) {
+        const cartResponse = await axios.get(`${API_URL}/cart`, { withCredentials: true });
+        const row = (cartResponse.data?.data?.items ?? []).find((entry: { variant?: { id?: string } }) => entry.variant?.id === item.variantId);
+        if (row?.id) await axios.delete(`${API_URL}/cart/items/${row.id}`, { withCredentials: true });
+      } else if (current > 0) {
+        const cartResponse = await axios.get(`${API_URL}/cart`, { withCredentials: true });
+        const row = (cartResponse.data?.data?.items ?? []).find((entry: { variant?: { id?: string } }) => entry.variant?.id === item.variantId);
+        if (row?.id) await axios.patch(`${API_URL}/cart/items/${row.id}`, { quantity }, { withCredentials: true });
+      } else {
+        await axios.post(`${API_URL}/cart/items`, { productVariantId: item.variantId, quantity }, { withCredentials: true });
+      }
+      setCartQuantities((currentState) => ({ ...currentState, [item.variantId]: quantity }));
+      window.dispatchEvent(new Event("cartUpdated"));
+    } catch {
+      toast.error("Unable to update your cart.");
     } finally {
       setAdding(null);
     }
@@ -375,10 +421,16 @@ const Wishlist = () => {
           </div>
         ) : (
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 2xl:grid-cols-5">
-            {visibleWishlistItems.map((item) => {
+            {visibleWishlistItems.map((wishlistItem) => {
+            const selectedVariant = wishlistItem.variants.find((variant) => variant.id === selectedVariants[wishlistItem.id]) ?? wishlistItem.variants[0];
+            const displayItem = selectedVariant
+              ? { ...wishlistItem, variantId: selectedVariant.id, variantName: formatPackageSize(selectedVariant), price: Number(selectedVariant.price), mrp: Number(selectedVariant.mrp), available: wishlistItem.available && selectedVariant.stock > 0 }
+              : wishlistItem;
+            const item = displayItem;
+            const quantity = cartQuantities[displayItem.variantId] ?? 0;
             const discount =
-              item.mrp > item.price
-                ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
+              displayItem.mrp > displayItem.price
+                ? Math.round(((displayItem.mrp - displayItem.price) / displayItem.mrp) * 100)
                 : 0;
 
             return (
@@ -398,7 +450,7 @@ const Wishlist = () => {
                     router.push(item.href);
                   } catch {}
                 }}
-                className="group product-tile cursor-pointer"
+                className="group product-tile pb-product-card cursor-pointer"
               >
                 {/* Image */}
 
@@ -409,7 +461,7 @@ const Wishlist = () => {
                       alt={item.name}
                       fill
                       sizes="(min-width:1024px) 25vw, 50vw"
-                      className="object-cover transition-transform duration-300"
+                      className="pb-card-image object-cover"
                     />
                   </Link>
 
@@ -438,7 +490,7 @@ const Wishlist = () => {
                     disabled={removingId === item.id}
                     aria-label={"Remove " + item.name + " from wishlist"}
                     variant="ghost"
-                    className="absolute right-1 top-1 size-11 rounded-full bg-white p-0 text-brand-forest shadow-sm"
+                    className="pb-wishlist-button absolute right-1 top-1 size-11 rounded-full bg-white p-0 text-brand-forest shadow-sm"
                   >
                     <IoClose size={15} />
                   </Button>
@@ -459,11 +511,20 @@ const Wishlist = () => {
 
                   {/* Variant */}
 
-                  {item.variantName && (
-                    <span className="mt-2 inline-flex rounded-md bg-brand-cream px-2 py-1 text-[11px] font-medium text-brand-muted">
-                      {item.variantName}
-                    </span>
-                  )}
+                  <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Package sizes">
+                    {item.variants.map((variant) => (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        disabled={variant.stock <= 0 || adding !== null}
+                        aria-pressed={selectedVariant?.id === variant.id}
+                        onClick={() => setSelectedVariants((current) => ({ ...current, [item.id]: variant.id }))}
+                        className={`pb-variant-control min-h-9 rounded-lg border-2 px-2.5 text-xs font-semibold ${selectedVariant?.id === variant.id ? "border-brand-gold bg-brand-cream text-brand-forest" : "border-brand-border bg-white text-brand-charcoal"} disabled:opacity-45`}
+                      >
+                        {formatPackageSize(variant)}
+                      </button>
+                    ))}
+                  </div>
 
                   {/* Rating */}
 
@@ -483,10 +544,10 @@ const Wishlist = () => {
 
                   {/* Price */}
 
-                  {item.variantId && (
+                  {displayItem.variantId && (
                     <div className="mt-3 flex flex-wrap items-end gap-2">
                       <span className="text-lg font-bold text-primary">₹{item.price}</span>
-                      {item.mrp > item.price && (
+                      {displayItem.mrp > displayItem.price && (
                         <span className="text-xs text-muted-foreground line-through">
                           ₹{item.mrp}
                         </span>
@@ -496,15 +557,23 @@ const Wishlist = () => {
 
                   {/* Add to Cart */}
 
-                  <Button
-                    disabled={!item.available || adding !== null}
-                    variant="gold"
-                    className="mt-4 h-11 w-full px-1"
-                    onClick={() => handleAddToCart(item)}
-                  >
-                    <FaShoppingBag size={13} />
-                    {adding === item.id ? "Adding..." : "Add to Cart"}
-                  </Button>
+                  {quantity > 0 ? (
+                    <div className="mt-4 flex h-11 w-full items-center justify-between rounded-xl border border-brand-gold/50 bg-brand-cream px-1">
+                      <button type="button" aria-label="Decrease quantity" disabled={adding === item.id} className="grid size-10 place-items-center text-lg font-bold text-brand-forest" onClick={() => void updateCartQuantity(displayItem, quantity - 1)}>−</button>
+                      <span className="min-w-8 text-center text-base font-bold text-brand-charcoal">{quantity}</span>
+                      <button type="button" aria-label="Increase quantity" disabled={adding === item.id || quantity >= (selectedVariant?.stock ?? 0)} className="grid size-10 place-items-center text-lg font-bold text-brand-forest" onClick={() => void updateCartQuantity(displayItem, quantity + 1)}>+</button>
+                    </div>
+                  ) : (
+                    <Button
+                      disabled={!displayItem.available || adding !== null}
+                      variant="gold"
+                      className="mt-4 h-11 w-full px-1"
+                      onClick={() => handleAddToCart(displayItem)}
+                    >
+                      <FaShoppingBag size={13} />
+                      {adding === item.id ? "Adding..." : "Add to Cart"}
+                    </Button>
+                  )}
                 </div>
               </article>
             );

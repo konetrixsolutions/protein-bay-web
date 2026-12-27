@@ -1,9 +1,16 @@
-import axios from "axios";
+import axios, { type AxiosRequestConfig } from "axios";
 import { toast } from "react-toastify";
 
 const AUTH_SESSION_KEY = "proteinbay-authenticated";
 const PENDING_AUTH_ACTION_KEY = "proteinbay-pending-auth-action";
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
+let refreshPromise: Promise<boolean> | null = null;
+let authCheckPromise: Promise<boolean> | null = null;
+let interceptorInstalled = false;
+export type AuthStatus = "initializing" | "authenticated" | "unauthenticated";
+let authStatus: AuthStatus = "initializing";
+
+type RetriableRequestConfig = AxiosRequestConfig & { _authRetry?: boolean };
 
 export type PendingAuthAction =
   | {
@@ -32,32 +39,105 @@ export const hasAuthSession = () =>
   typeof window !== "undefined" &&
   window.localStorage.getItem(AUTH_SESSION_KEY) === "true";
 
+export const getAuthStatus = () => authStatus;
+
+const setAuthStatus = (status: AuthStatus, notify = false) => {
+  const changed = authStatus !== status;
+  authStatus = status;
+  if (notify && changed && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("authChanged"));
+  }
+};
+
 export const markAuthenticated = () => {
+  setAuthStatus("authenticated", true);
   window.localStorage.setItem(AUTH_SESSION_KEY, "true");
-  window.dispatchEvent(new Event("authChanged"));
 };
 
 export const clearAuthSession = () => {
+  setAuthStatus("unauthenticated", true);
   window.localStorage.removeItem(AUTH_SESSION_KEY);
-  window.dispatchEvent(new Event("authChanged"));
+};
+
+const setUnauthenticatedSilently = () => {
+  setAuthStatus("unauthenticated");
+  if (typeof window !== "undefined") window.localStorage.removeItem(AUTH_SESSION_KEY);
+};
+
+export const refreshAuthSession = async (): Promise<boolean> => {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = axios
+    .post(`${API_URL}/auth/refresh`, {}, { withCredentials: true })
+    .then((response) => Boolean(response.data?.success))
+    .catch(() => false)
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
+};
+
+const isAuthenticationEndpoint = (url?: string) =>
+  Boolean(url && /\/auth\/(customer|admin|exists|refresh|logout|profile)/.test(url));
+
+const isProtectedEndpoint = (url?: string) =>
+  Boolean(url && /\/(address|cart|wishlist|orders|referrals)(\/|$)/.test(url));
+
+const installRefreshInterceptor = () => {
+  if (interceptorInstalled) return;
+  interceptorInstalled = true;
+  axios.interceptors.response.use(
+    (response) => response,
+    async (error: unknown) => {
+      if (!axios.isAxiosError(error) || error.response?.status !== 401) {
+        return Promise.reject(error);
+      }
+      const config = error.config as RetriableRequestConfig | undefined;
+      if (!config || config._authRetry || isAuthenticationEndpoint(config.url) || !isProtectedEndpoint(config.url)) {
+        return Promise.reject(error);
+      }
+      if (!(await refreshAuthSession())) {
+        clearAuthSession();
+        return Promise.reject(error);
+      }
+      config._authRetry = true;
+      return axios(config);
+    },
+  );
 };
 
 export const checkAuthSession = async () => {
-  try {
-    await axios.get(`${API_URL}/auth/profile`, {
-      withCredentials: true,
-    });
-    markAuthenticated();
-    return true;
-  } catch (error) {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      clearAuthSession();
-      return false;
+  if (authCheckPromise) return authCheckPromise;
+  authCheckPromise = (async () => {
+    setAuthStatus("initializing");
+    try {
+      await axios.get(`${API_URL}/auth/profile`, { withCredentials: true });
+      setAuthStatus("authenticated");
+      if (typeof window !== "undefined") window.localStorage.setItem(AUTH_SESSION_KEY, "true");
+      return true;
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        if (await refreshAuthSession()) {
+          try {
+            await axios.get(`${API_URL}/auth/profile`, { withCredentials: true });
+            setAuthStatus("authenticated");
+            if (typeof window !== "undefined") window.localStorage.setItem(AUTH_SESSION_KEY, "true");
+            return true;
+          } catch {
+            // The refresh session may have been revoked between requests.
+          }
+        }
+        setUnauthenticatedSilently();
+        return false;
+      }
+      throw error;
     }
-
-    throw error;
-  }
+  })().finally(() => {
+    authCheckPromise = null;
+  });
+  return authCheckPromise;
 };
+
+installRefreshInterceptor();
 
 export const currentReturnPath = () =>
   `${window.location.pathname}${window.location.search}`;

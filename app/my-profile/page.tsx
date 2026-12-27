@@ -38,7 +38,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { redirectToLogin } from "@/lib/authSession";
+import { checkAuthSession, redirectToLogin } from "@/lib/authSession";
 import {
   Select,
   SelectContent,
@@ -160,6 +160,10 @@ const MyProfile = () => {
   useEffect(() => {
     const loadProfile = async () => {
       try {
+        if (!(await checkAuthSession())) {
+          redirectToLogin(router, { kind: "navigate", returnTo: "/my-profile" });
+          return;
+        }
         const response = await axios.get(`${API_URL}/auth/profile`, {
           withCredentials: true,
         });

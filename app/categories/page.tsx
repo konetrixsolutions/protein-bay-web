@@ -40,7 +40,9 @@ import {
   collectionProducts,
   getCatalogProducts,
   mapProductCards,
+  matchesSearchText,
   isUpcoming,
+  formatPackageSize,
   type ProductCardData,
 } from "@/lib/catalog";
 import {
@@ -85,6 +87,7 @@ const CategoriesContent = () => {
     ({ key }) => key === searchParams.get("collection"),
   );
   const categoryIdFromUrl = searchParams.get("categoryId");
+  const searchQuery = searchParams.get("q")?.trim() ?? "";
 
   const [wishlistIds, setWishlistIds] = useState<Record<string, string>>({});
   const [cartQuantities, setCartQuantities] = useState<Record<string, number>>(
@@ -186,6 +189,7 @@ const CategoriesContent = () => {
 
           axios.get(`${API_URL}/products`, {
             withCredentials: true,
+            params: searchQuery ? { search: searchQuery } : undefined,
           }),
         ]);
 
@@ -197,14 +201,15 @@ const CategoriesContent = () => {
         setCategories(Array.isArray(categoryData) ? categoryData : []);
 
         const catalogProducts = getCatalogProducts(productsResponse.data?.data);
-        const normalizedProducts = catalogProducts.flatMap((parent) => {
-          const options = mapProductCards([parent]).filter(item => !isUpcoming(item.badges));
-          return options.map((option) => ({
-            ...option,
-            name: parent.name,
-            optionCount: options.length,
-          }));
-        });
+        const normalizedProducts = catalogProducts.flatMap((parent) =>
+          mapProductCards([parent])
+            .filter((item) => !isUpcoming(item.badges))
+            .map((option) => ({
+              ...option,
+              name: option.displayName,
+              optionCount: 1,
+            })),
+        );
 
         setProducts(normalizedProducts);
         setCatalogError(null);
@@ -240,7 +245,7 @@ const CategoriesContent = () => {
     };
 
     fetchData();
-  }, [catalogRetry]);
+  }, [catalogRetry, searchQuery]);
 
   const priceLimit = useMemo(() => {
     const prices = products
@@ -265,10 +270,7 @@ const CategoriesContent = () => {
       change whenever another filter is selected.
      */
 
-    const counted = new Set<string>();
     for (const product of products) {
-      if (counted.has(product.productId)) continue;
-      counted.add(product.productId);
       counts[product.categoryId] = (counts[product.categoryId] ?? 0) + 1;
     }
 
@@ -279,6 +281,17 @@ const CategoriesContent = () => {
     let result = collection
       ? collectionProducts(products, collection.key)
       : [...products];
+
+    if (searchQuery) {
+      result = result.filter((product) => matchesSearchText([
+        product.productName,
+        product.subProductName,
+        product.description,
+        product.categoryName,
+        ...product.badges,
+        ...product.variants.flatMap((variant) => [variant.name, variant.sku ?? ""]),
+      ], searchQuery));
+    }
 
     /*
       CATEGORY FILTER
@@ -335,16 +348,8 @@ const CategoriesContent = () => {
         break;
     }
 
-    // Preserve the matching options' sort order, then paginate distinct parents.
-    const parents = new Map<string, ProductCard>();
-    for (const option of result) {
-      const previous = parents.get(option.productId);
-      if (!previous || (!previous.isAvailable && option.isAvailable)) {
-        parents.set(option.productId, option);
-      }
-    }
-    return Array.from(parents.values());
-  }, [collection, products, selectedCategories, minPrice, maxPrice, sortBy]);
+    return result;
+  }, [collection, products, selectedCategories, minPrice, maxPrice, sortBy, searchQuery]);
 
   const heading =
     selectedCategories.length > 1
@@ -755,22 +760,18 @@ const CategoriesContent = () => {
               >
                 {paginatedProducts.map((product) => (
                   <ProductCardView
-                    key={product.productId}
+                    key={product.id}
                     product={product}
                     adding={addingCartId === product.id}
                     wishlistAdding={addingWishlistId === product.id}
                     wishlisted={
                       Boolean(wishlistIds[product.subProductId])
                     }
-                    quantity={
-                      product.variantId
-                        ? (cartQuantities[product.variantId] ?? 0)
-                        : 0
-                    }
-                    onAddToCart={() => handleAddToCart(product)}
-                    onAddToWishlist={() => handleAddToWishlist(product)}
-                    onUpdateQuantity={(nextQuantity) =>
-                      updateCartQuantity(product, nextQuantity)
+                    quantities={cartQuantities}
+                    onAddToCart={(selected) => handleAddToCart(selected)}
+                    onAddToWishlist={(selected) => handleAddToWishlist(selected)}
+                    onUpdateQuantity={(selected, nextQuantity) =>
+                      updateCartQuantity(selected, nextQuantity)
                     }
                   />
                 ))}
@@ -1092,30 +1093,37 @@ interface ProductCardViewProps {
   adding: boolean;
   wishlistAdding: boolean;
   wishlisted: boolean;
-  quantity: number;
-  onAddToCart: () => void;
-  onAddToWishlist: () => void;
-  onUpdateQuantity: (nextQuantity: number) => void;
+  quantities: Record<string, number>;
+  onAddToCart: (product: ProductCard) => void;
+  onAddToWishlist: (product: ProductCard) => void;
+  onUpdateQuantity: (product: ProductCard, nextQuantity: number) => void;
 }
 
 const ProductCardView = ({
-  product,
+  product: baseProduct,
   adding,
   wishlistAdding,
   wishlisted,
-  quantity,
+  quantities,
   onAddToCart,
   onAddToWishlist,
   onUpdateQuantity,
 }: ProductCardViewProps) => {
-  const href = `/products/${product.productId}?subProductId=${product.subProductId}`;
+  const [selectedVariantId, setSelectedVariantId] = useState(baseProduct.variantId ?? baseProduct.variants[0]?.id ?? "");
+  const selectedVariant = baseProduct.variants.find((variant) => variant.id === selectedVariantId) ?? baseProduct.variants[0];
+  const selectedProduct = selectedVariant
+    ? { ...baseProduct, variantId: selectedVariant.id, variantName: selectedVariant.name, packageSizeLabel: formatPackageSize(selectedVariant), price: Number(selectedVariant.price), mrp: Number(selectedVariant.mrp), stock: selectedVariant.stock, isAvailable: selectedVariant.stock > 0 }
+    : baseProduct;
+  const product = selectedProduct;
+  const quantity = selectedVariant ? quantities[selectedVariant.id] ?? 0 : 0;
+  const href = `/products/${baseProduct.productId}?subProductId=${baseProduct.subProductId}`;
   const discount =
-    product.mrp > product.price
-      ? Math.round(((product.mrp - product.price) / product.mrp) * 100)
+    selectedProduct.mrp > selectedProduct.price
+      ? Math.round(((selectedProduct.mrp - selectedProduct.price) / selectedProduct.mrp) * 100)
       : 0;
 
   return (
-    <article className="group product-tile relative">
+    <article className="group product-tile pb-product-card relative">
       {/* Image */}
 
       <div className="relative aspect-square overflow-hidden bg-brand-cream">
@@ -1143,9 +1151,9 @@ const ProductCardView = ({
           type="button"
           aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
           aria-pressed={wishlisted}
-          onClick={onAddToWishlist}
+          onClick={() => onAddToWishlist(selectedProduct)}
           disabled={wishlistAdding}
-          className="absolute right-1.5 top-1.5 z-10 grid size-11 place-items-center rounded-full border border-brand-forest/15 bg-white text-brand-forest shadow-sm motion-safe:transition disabled:cursor-wait"
+          className="pb-wishlist-button absolute right-1.5 top-1.5 z-10 grid size-11 place-items-center rounded-full border border-brand-forest/15 bg-white text-brand-forest shadow-sm motion-safe:transition disabled:cursor-wait"
         >
           <FiHeart
             size={21}
@@ -1167,7 +1175,7 @@ const ProductCardView = ({
           fill
           src={product.image}
           alt={product.name}
-          className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500"
+          className="pb-card-image h-full w-full object-cover"
           onError={(e) => {
             const img = e.currentTarget;
 
@@ -1186,7 +1194,7 @@ const ProductCardView = ({
       <div className="flex flex-1 flex-col p-3 sm:p-4">
         <h3 className="text-base font-bold leading-snug sm:text-lg">
           <Link
-            className="line-clamp-2 after:absolute after:inset-0"
+            className="line-clamp-2"
             href={href}
           >
             {product.name}
@@ -1196,6 +1204,21 @@ const ProductCardView = ({
         <p className="mt-1 mb-auto min-h-10 line-clamp-2 text-sm leading-5 text-brand-charcoal/85">
           {product.description}
         </p>
+
+        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Package sizes">
+          {product.variants.map((variant) => (
+            <button
+              key={variant.id}
+              type="button"
+              disabled={variant.stock <= 0 || adding}
+              aria-pressed={selectedVariant?.id === variant.id}
+              onClick={() => setSelectedVariantId(variant.id)}
+              className={`pb-variant-control min-h-9 rounded-lg border-2 px-2.5 text-xs font-semibold ${selectedVariant?.id === variant.id ? "border-brand-gold bg-brand-cream text-brand-forest" : "border-brand-border bg-white text-brand-charcoal"} disabled:cursor-not-allowed disabled:opacity-45`}
+            >
+              {formatPackageSize(variant)}
+            </button>
+          ))}
+        </div>
 
         {/* Rating */}
 
@@ -1221,43 +1244,35 @@ const ProductCardView = ({
         </div>
 
         <p className="mt-1 text-sm font-medium leading-5 text-brand-charcoal/85">
-          {product.packageSizeLabel}
+          {selectedProduct.packageSizeLabel}
         </p>
 
         {/* Buttons */}
 
         <div className="relative mt-3 flex">
-          {product.optionCount > 1 || product.variants.length > 1 ? (
-            <Button
-              asChild
-              variant="gold"
-              className="h-11 w-full px-1 font-semibold"
-            >
-              <Link href={href}>Choose options</Link>
-            </Button>
-          ) : quantity > 0 ? (
-            <div className="flex h-11 flex-1 items-center justify-between rounded-xl bg-brand-cream">
+          {quantity > 0 ? (
+            <div className="flex h-11 flex-1 items-center justify-between rounded-xl border border-brand-gold/50 bg-brand-cream px-1">
               <button
                 type="button"
-                onClick={() => onUpdateQuantity(Math.max(0, quantity - 1))}
+                onClick={() => onUpdateQuantity(selectedProduct, Math.max(0, quantity - 1))}
                 disabled={adding}
-                className="flex size-11 items-center justify-center rounded-md text-lg font-semibold text-brand-charcoal transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex size-10 items-center justify-center rounded-md text-lg font-bold text-brand-forest transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label="Decrease quantity"
               >
                 −
               </button>
 
-              <span className="min-w-[32px] text-center text-sm font-bold text-brand-charcoal">
+              <span className="min-w-8 text-center text-base font-bold text-brand-charcoal">
                 {quantity}
               </span>
 
               <button
                 type="button"
-                onClick={() => onUpdateQuantity(quantity + 1)}
+                onClick={() => onUpdateQuantity(selectedProduct, quantity + 1)}
                 disabled={
-                  adding || !product.isAvailable || quantity >= product.stock
+                  adding || !selectedProduct.isAvailable || quantity >= selectedProduct.stock
                 }
-                className="flex size-11 items-center justify-center rounded-md text-lg font-semibold text-brand-charcoal transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex size-10 items-center justify-center rounded-md text-lg font-bold text-brand-forest transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label="Increase quantity"
               >
                 +
@@ -1265,8 +1280,8 @@ const ProductCardView = ({
             </div>
           ) : (
             <Button
-              onClick={onAddToCart}
-              disabled={adding || !product.isAvailable}
+              onClick={() => onAddToCart(selectedProduct)}
+              disabled={adding || !selectedProduct.isAvailable}
               variant="gold"
               className="h-11 w-full rounded-xl px-1 font-semibold"
             >

@@ -16,7 +16,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   collections,
   collectionProducts,
+  formatPackageSize,
   getCatalogProducts,
+  isUpcoming,
+  matchesSearchText,
   mapProductCards,
   type ProductCardData,
 } from "@/lib/catalog";
@@ -85,15 +88,18 @@ export default function Home() {
   const [cartItemIds, setCartItemIds] = useState<Record<string, string>>({});
 
   const [search, setSearch] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
   const [authenticated, setAuthenticated] = useState(false);
   const [categoryError, setCategoryError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
 
-  const fetchProducts = useCallback(async () => {
+  const fetchProducts = useCallback(async (searchQuery?: string) => {
     try {
-      const response = await axios.get(`${API_URL}/products`);
+      const response = await axios.get(`${API_URL}/products`, {
+        params: searchQuery?.trim() ? { search: searchQuery.trim() } : undefined,
+      });
       const catalogProducts = getCatalogProducts(response.data?.data);
       setProducts(mapProductCards(catalogProducts));
       setCatalogError(null);
@@ -183,11 +189,13 @@ export default function Home() {
 
   useEffect(() => {
     const loadHomeData = async () => {
-      setSearch(new URLSearchParams(window.location.search).get("q") ?? "");
+      const initialQuery = new URLSearchParams(window.location.search).get("q") ?? "";
+      setSearch(initialQuery);
+      setSubmittedQuery(initialQuery);
       setLoading(true);
 
       try {
-        const requests = [fetchProducts(), fetchCategories()];
+        const requests = [fetchProducts(initialQuery), fetchCategories()];
         try {
           if (await checkAuthSession()) {
             setAuthenticated(true);
@@ -208,28 +216,48 @@ export default function Home() {
   }, [fetchCategories, fetchProducts, fetchWishlist, syncCartState]);
 
   useEffect(() => {
-    if (!loading && !search && window.location.hash === "#new") {
+    if (!loading && !submittedQuery && window.location.hash === "#new") {
       document.getElementById("new")?.scrollIntoView();
     }
-  }, [loading, search]);
+  }, [loading, submittedQuery]);
 
-  const hasSearch = search.trim().length > 0;
+  useEffect(() => {
+    const syncFromHistory = () => {
+      const query = new URLSearchParams(window.location.search).get("q") ?? "";
+      setSearch(query);
+      setSubmittedQuery(query);
+      setLoading(true);
+      void fetchProducts(query).finally(() => setLoading(false));
+    };
+    window.addEventListener("popstate", syncFromHistory);
+    return () => window.removeEventListener("popstate", syncFromHistory);
+  }, [fetchProducts]);
+
+  const hasSearch = submittedQuery.trim().length > 0;
 
   const filteredProducts = useMemo(() => {
     if (!hasSearch) {
       return products;
     }
 
-    const query = search.toLowerCase().trim();
-
     return products.filter(
       (product) =>
-        product.productName.toLowerCase().includes(query) ||
-        product.subProductName.toLowerCase().includes(query) ||
-        product.description.toLowerCase().includes(query) ||
-        product.categoryName.toLowerCase().includes(query),
+        product.isAvailable &&
+        !isUpcoming(product.badges) &&
+        matchesSearchText([
+          product.productName,
+          product.subProductName,
+          product.description,
+          product.categoryName,
+          ...product.badges,
+          ...product.variants.flatMap((variant) => [
+            variant.sku ?? "",
+            variant.name,
+            formatPackageSize(variant),
+          ]),
+        ], submittedQuery),
     );
-  }, [hasSearch, products, search]);
+  }, [hasSearch, products, submittedQuery]);
 
   const handleWishlist = async (product: ProductCardData) => {
     const savedId = wishlistIds.get(product.subProductId);
@@ -368,7 +396,7 @@ export default function Home() {
   ) : catalogError ? (
     <Alert>
       {catalogError}
-      <button className="" onClick={fetchProducts}>
+      <button className="" onClick={() => void fetchProducts()}>
         Retry
       </button>
     </Alert>
@@ -386,6 +414,22 @@ export default function Home() {
         setSearch={setSearch}
         count={Object.values(cartQuantities).reduce((a, b) => a + b, 0)}
         authenticated={authenticated}
+        onSearch={() => {
+          const query = search.trim();
+          setSubmittedQuery(query);
+          router.push(query ? "/home?q=" + encodeURIComponent(query) : "/home");
+          setLoading(true);
+          void fetchProducts(query).finally(() => setLoading(false));
+        }}
+        onClearSearch={() => {
+          const hadSubmittedQuery = submittedQuery.trim().length > 0;
+          setSubmittedQuery("");
+          if (hadSubmittedQuery) {
+            setLoading(true);
+            void fetchProducts().finally(() => setLoading(false));
+          }
+        }}
+        onNavigateCleanup={() => setSubmittedQuery("")}
       />
       <main className="wrap">
         {hasSearch ? (
@@ -472,7 +516,7 @@ export default function Home() {
                     <Link
                       key={c.id}
                       href={"/categories?categoryId=" + c.id}
-                      className="group overflow-hidden rounded-2xl bg-white p-2 text-center shadow-sm transition-shadow "
+                      className="group pb-category-card overflow-hidden rounded-2xl bg-white p-2 text-center shadow-sm"
                     >
                       <div className="relative aspect-[5/4] overflow-hidden rounded-xl">
                         <Photo

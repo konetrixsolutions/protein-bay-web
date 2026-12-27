@@ -54,6 +54,7 @@ export interface CatalogListingItem {
   productName: string;
   subProductId: string;
   subProductName: string;
+  displayName: string;
   categoryId: string;
   categoryName: string;
   description: string;
@@ -85,6 +86,14 @@ const stringList = (value: unknown): string[] =>
 const imageList = (value: unknown): string[] =>
   stringList(value).map((url) => url.trim()).filter(Boolean);
 
+export const formatProductDisplayName = (productName: string, subProductName: string) => {
+  const parent = productName.trim();
+  const subProduct = subProductName.trim();
+  if (!subProduct) return parent;
+  if (subProduct.toLocaleLowerCase().includes(parent.toLocaleLowerCase())) return subProduct;
+  return `${parent} - ${subProduct}`;
+};
+
 export const getCatalogProducts = (value: unknown): CatalogProduct[] => {
   const records = Array.isArray(value)
     ? value
@@ -111,6 +120,7 @@ export const mapCatalogListings = (products: CatalogProduct[]): CatalogListingIt
         productName: product.name,
         subProductId: subProduct.id,
         subProductName: subProduct.name,
+        displayName: formatProductDisplayName(product.name, subProduct.name),
         categoryId: product.categoryId,
         categoryName: product.category?.name ?? "",
         description: subProduct.shortDescription ?? subProduct.description ?? "",
@@ -138,6 +148,39 @@ export function formatGrams(grams: number) {
 
 export const formatPackageSize = (variant: CatalogPackageVariant) =>
   formatGrams(variant.packageSize * (variant.packageUnit === "kg" ? 1000 : 1));
+
+export const normalizeSearchText = (value: string) =>
+  value.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").toLocaleLowerCase().trim();
+
+export const normalizeSearchToken = (token: string) => {
+  if (token.endsWith("ies") && token.length > 4) return token.slice(0, -1);
+  if (token.endsWith("ches") || token.endsWith("shes") || token.endsWith("xes") || token.endsWith("zes") || token.endsWith("ses")) {
+    return token.slice(0, -2);
+  }
+  if (token.endsWith("s") && token.length > 3) return token.slice(0, -1);
+  return token;
+};
+
+export const searchTokens = (value: string) =>
+  normalizeSearchText(value)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(normalizeSearchToken);
+
+export const searchTokenAlternatives = (token: string) => {
+  const alternatives = new Set([token]);
+  if (token.endsWith("ie")) alternatives.add(token.slice(0, -2) + "y");
+  if (token.endsWith("y") && token.length > 2) alternatives.add(token.slice(0, -1) + "ies");
+  return [...alternatives];
+};
+
+export const matchesSearchText = (fields: string[], query: string) => {
+  const tokens = searchTokens(query);
+  const normalizedFields = fields.map(normalizeSearchText);
+  return tokens.every((token) => searchTokenAlternatives(token).some((alternative) =>
+    normalizedFields.some((field) => field.includes(alternative)),
+  ));
+};
 
 export const isUpcoming = (badges: unknown) =>
   stringList(badges).some(badge => /^upcoming$/i.test(badge.trim()));

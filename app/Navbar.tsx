@@ -18,7 +18,9 @@ function PortalNavigation() {
   const pathname = usePathname();
   const [authenticated, setAuthenticated] = useState(false);
   const [count, setCount] = useState(0);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() =>
+    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("q") ?? "",
+  );
   const router = useRouter();
 
   useEffect(() => {
@@ -38,10 +40,12 @@ function PortalNavigation() {
     void refresh();
     window.addEventListener("cartUpdated", refresh);
     window.addEventListener("authChanged", refresh);
+    window.addEventListener("storage", refresh);
     return () => {
       request++;
       window.removeEventListener("cartUpdated", refresh);
       window.removeEventListener("authChanged", refresh);
+      window.removeEventListener("storage", refresh);
     };
   }, []);
 
@@ -51,16 +55,27 @@ function PortalNavigation() {
     return () => window.removeEventListener("wishlistSearchClear", clearWishlistSearch);
   }, []);
 
+  useEffect(() => {
+    const syncSearchFromHistory = () => {
+      setSearch(new URLSearchParams(window.location.search).get("q") ?? "");
+    };
+    window.addEventListener("popstate", syncSearchFromHistory);
+    return () => window.removeEventListener("popstate", syncSearchFromHistory);
+  }, []);
+
   return (
     <Navigation
       search={search}
       setSearch={setSearch}
       count={count}
       authenticated={authenticated}
-      showSearch={!(["/my-profile", "/contact-us", "/about-us"].includes(pathname))}
+      showSearch={!(["/my-profile", "/contact-us", "/about-us", "/cart"].includes(pathname))}
       onSearch={() => {
-        if (pathname === "/wishlist") return;
-        router.push("/home?q=" + encodeURIComponent(search.trim()));
+        const url = new URL(window.location.href);
+        const query = search.trim();
+        if (!query) return;
+        url.searchParams.set("q", query);
+        router.push(url.pathname + "?" + url.searchParams.toString() + (url.hash || ""));
       }}
       onSearchChange={pathname === "/wishlist"
         ? (value) => window.dispatchEvent(new CustomEvent("wishlistSearchChange", { detail: value }))

@@ -39,7 +39,7 @@ export function Photo({ src, sizes }: { src?: string; sizes: string }) {
       src={src}
       sizes={sizes}
       onError={() => setBroken(src)}
-      className="object-cover motion-safe:transition-transform motion-safe:duration-300"
+      className="pb-card-image object-cover"
     />
   );
 }
@@ -71,11 +71,11 @@ function Product({
   const quantity = actions.quantities[id] ?? 0;
   const saved = actions.saved.has(item.subProductId);
   const isUpcoming = item.badges.some((badge) => /^upcoming$/i.test(badge.trim()));
-  const current = { ...item, variantId: id, price, stock };
+  const current = { ...item, variantId: id, variantName: variant.name, packageSizeLabel: formatPackageSize(variant), price, mrp: Number(variant.mrp), stock, isAvailable: stock > 0 };
   const href =
     "/products/" + item.productId + "?subProductId=" + item.subProductId;
   return (
-    <article className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-brand-forest/10 bg-white shadow-sm transition-shadow ">
+    <article className="group pb-product-card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-brand-forest/10 bg-white shadow-sm">
       <div className="relative aspect-square overflow-hidden">
         <Link
           href={href}
@@ -92,7 +92,7 @@ function Product({
             "Save " + item.productName + " " + formatPackageSize(variant)
           }
           aria-pressed={saved}
-          className="absolute top-2 right-2 grid size-11 place-items-center rounded-full bg-white shadow-sm"
+          className="pb-wishlist-button absolute top-2 right-2 grid size-11 place-items-center rounded-full bg-white shadow-sm"
           disabled={actions.busy}
           onClick={() => actions.wishlist(current)}
         >
@@ -104,23 +104,22 @@ function Product({
           href={href}
           className="mb-auto font-bold leading-tight [overflow-wrap:anywhere] md:text-lg"
         >
-          {item.productName}
-          <span className="mt-1 block text-sm font-medium text-brand-forest">
-            {item.subProductName}
-          </span>
+          {item.displayName}
         </Link>
-        <select
-          className="h-11 w-full rounded-lg border bg-white px-2 text-sm"
-          value={id}
-          aria-label={"Package for " + item.productName}
-          onChange={(e) => select(e.target.value)}
-        >
+        <div className="flex flex-wrap gap-1.5" aria-label={"Package sizes for " + item.productName}>
           {item.variants.map((v) => (
-            <option key={v.id} value={v.id}>
+            <button
+              key={v.id}
+              type="button"
+              disabled={v.stock <= 0 || actions.busy}
+              aria-pressed={id === v.id}
+              onClick={() => select(v.id)}
+              className={`pb-variant-control min-h-9 rounded-lg border-2 px-2.5 text-xs font-semibold ${id === v.id ? "border-brand-gold bg-brand-cream text-brand-forest" : "border-brand-border bg-white text-brand-charcoal"} disabled:cursor-not-allowed disabled:opacity-45`}
+            >
               {formatPackageSize(v)}
-            </option>
+            </button>
           ))}
-        </select>
+        </div>
         <div className="flex flex-wrap items-center gap-x-2 text-lg font-bold">
           ₹{price}
           {Number(variant.mrp) > price && (
@@ -130,18 +129,18 @@ function Product({
           )}
         </div>
         {isUpcoming ? null : quantity ? (
-          <div className="flex h-11 items-center justify-between rounded-xl bg-brand-cream">
+          <div className="flex h-11 items-center justify-between rounded-xl border border-brand-gold/50 bg-brand-cream px-1">
             <button
-              className="grid size-11 place-items-center"
+              className="grid size-10 place-items-center text-lg font-bold text-brand-forest"
               disabled={actions.busy}
               aria-label="Decrease quantity"
               onClick={() => actions.change(current, quantity - 1)}
             >
               <Minus size={16} />
             </button>
-            {quantity}
+            <span className="min-w-8 text-center text-base font-bold text-brand-charcoal">{quantity}</span>
             <button
-              className="grid size-11 place-items-center disabled:opacity-40"
+              className="grid size-10 place-items-center text-lg font-bold text-brand-forest disabled:opacity-40"
               disabled={actions.busy || quantity >= stock}
               aria-label="Increase quantity"
               onClick={() => actions.change(current, quantity + 1)}
@@ -270,7 +269,7 @@ export function Collection({
         className={
           carousel
             ? "product-rail"
-            : "grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-5 lg:grid-cols-4"
+            : "grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"
         }
       >
         {items.map((item) => (

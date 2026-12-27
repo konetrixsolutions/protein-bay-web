@@ -28,6 +28,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import {
   formatPackageSize,
+  formatProductDisplayName,
+  getAvailableVariant,
   getCatalogProducts,
   isUpcoming,
   mapProductCards,
@@ -46,7 +48,7 @@ import {
 type Product = CatalogProduct;
 
 function firstPackage(option?: CatalogSubProduct) {
-  return option?.productVariants.find(v => v.isActive && v.stock > 0)?.id ?? "";
+  return getAvailableVariant(option?.productVariants.filter((variant) => variant.isActive) ?? [])?.id ?? "";
 }
 type RelatedProduct = Pick<CatalogProduct, "id" | "name"> & {
   image: string;
@@ -475,7 +477,7 @@ const ProductView = () => {
   const wishlistLabel = isWishlisted ? "Remove from wishlist" : "Add to wishlist";
   const subtitle = selectedSubProduct?.shortDescription?.trim();
   const choice =
-    "min-h-12 min-w-0 rounded-xl border border-brand-border bg-white p-3 text-left text-brand-charcoal aria-pressed:bg-brand-gold/10 aria-pressed:border-brand-gold";
+    "pb-variant-control min-h-12 min-w-0 rounded-xl border border-brand-border bg-white p-3 text-left text-brand-charcoal aria-pressed:bg-brand-gold/10 aria-pressed:border-brand-gold";
   const fallback = (event: React.SyntheticEvent<HTMLImageElement>) => {
     const image = event.currentTarget;
     if (image.getAttribute("src") !== FALLBACK_IMAGE)
@@ -487,7 +489,7 @@ const ProductView = () => {
         <section className="grid items-start gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-12">
           <div className="min-w-0 md:sticky md:top-6">
             <div
-              className="group relative mx-auto aspect-[5/4] max-h-[min(68vh,46rem)] w-full overflow-hidden rounded-3xl border border-brand-border bg-white shadow-sm md:aspect-square"
+              className="group pb-detail-frame relative mx-auto aspect-[5/4] max-h-[min(68vh,46rem)] w-full overflow-hidden rounded-3xl border border-brand-border bg-white shadow-sm md:aspect-square"
 
             >
               <Image
@@ -501,7 +503,7 @@ const ProductView = () => {
                 unoptimized
                 priority
                 onError={fallback}
-                className="shop-enter object-contain"
+                className="shop-enter pb-detail-image object-contain"
               />
               {images.length > 1 && (
                 <>
@@ -572,7 +574,9 @@ const ProductView = () => {
               )}
             </nav>
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h1 className="shop-title min-w-0 flex-1 [overflow-wrap:anywhere]">{product.name}</h1>
+              <h1 className="shop-title min-w-0 flex-1 [overflow-wrap:anywhere]">
+                {formatProductDisplayName(product.name, selectedSubProduct?.name ?? "")}
+              </h1>
               {selectedSubProduct && (
                 <TooltipProvider delayDuration={200}>
                   <Tooltip label={wishlistLabel}>
@@ -582,7 +586,7 @@ const ProductView = () => {
                       aria-pressed={isWishlisted}
                       disabled={busy}
                       onClick={handleWishlist}
-                      className="grid size-12 shrink-0 place-items-center text-brand-forest"
+                      className="pb-wishlist-button grid size-12 shrink-0 place-items-center text-brand-forest"
                     >
                       <Heart
                         size={32}
@@ -608,6 +612,7 @@ const ProductView = () => {
               </p>
             )}
             <fieldset
+              hidden
               disabled={busy}
               className="mt-5 min-w-0 border-t border-brand-border"
             >

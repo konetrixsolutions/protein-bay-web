@@ -370,6 +370,39 @@ a, button, summary, [role="link"], [role="button"] {
   text-decoration: none;
 }
 
+/* Shared, lightweight interaction language for storefront cards and controls. */
+@media (prefers-reduced-motion: no-preference) {
+  .pb-product-card,
+  .pb-category-card {
+    transition: transform 240ms ease, box-shadow 240ms ease, border-color 240ms ease;
+  }
+  .pb-product-card:hover,
+  .pb-category-card:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--brand-forest) 24%, var(--brand-border-subtle));
+    box-shadow: 0 14px 28px rgb(22 102 52 / 0.11);
+  }
+  .pb-card-image { transition: transform 360ms cubic-bezier(.2,.65,.25,1); }
+  .pb-product-card:hover .pb-card-image,
+  .pb-category-card:hover .pb-card-image { transform: scale(1.04); }
+  .pb-detail-image { transition: transform 420ms cubic-bezier(.2,.65,.25,1); }
+  .pb-detail-frame:hover .pb-detail-image { transform: scale(1.025); }
+  .pb-wishlist-button svg { transition: transform 200ms ease, color 200ms ease, fill 200ms ease; }
+  .pb-wishlist-button:hover svg,
+  .pb-wishlist-button:focus-visible svg { transform: scale(1.12); }
+  .pb-variant-control {
+    transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+  }
+  .pb-variant-control:hover:not(:disabled) { transform: translateY(-1px); }
+  .pb-variant-control:active:not(:disabled) { transform: scale(.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-product-card, .pb-category-card, .pb-card-image, .pb-detail-image, .pb-wishlist-button svg, .pb-variant-control {
+    transition-duration: 0.01ms !important;
+  }
+}
+
 .shop-wrap.product-width {
   width: min(132rem, 100% - 2 * clamp(1rem, 3.25vw, 6rem));
 }
