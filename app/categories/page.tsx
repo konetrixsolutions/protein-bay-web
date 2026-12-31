@@ -9,7 +9,6 @@ import axios from "axios";
 import {
   FiChevronDown,
   FiChevronUp,
-  FiHeart,
   FiSearch,
   FiShoppingCart,
   FiSliders,
@@ -34,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   collections,
@@ -1147,26 +1147,7 @@ const ProductCardView = ({
 
         {/* Wishlist */}
 
-        <button
-          type="button"
-          aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
-          aria-pressed={wishlisted}
-          onClick={() => onAddToWishlist(selectedProduct)}
-          disabled={wishlistAdding}
-          className="pb-wishlist-button absolute right-1.5 top-1.5 z-10 grid size-11 place-items-center rounded-full border border-brand-forest/15 bg-white text-brand-forest shadow-sm motion-safe:transition disabled:cursor-wait"
-        >
-          <FiHeart
-            size={21}
-            aria-hidden
-            className={
-              wishlisted
-                ? "fill-current"
-                : wishlistAdding
-                  ? "motion-safe:animate-pulse"
-                  : ""
-            }
-          />
-        </button>
+        <WishlistButton active={wishlisted} disabled={wishlistAdding} label={wishlisted ? "Remove from wishlist" : "Add to wishlist"} onClick={() => onAddToWishlist(selectedProduct)} className="absolute right-1.5 top-1.5 z-10" />
 
         {/* Product Image */}
 
@@ -1201,7 +1182,7 @@ const ProductCardView = ({
           </Link>
         </h3>
 
-        <p className="mt-1 mb-auto min-h-10 line-clamp-2 text-sm leading-5 text-brand-charcoal/85">
+        <p className="mt-1 min-h-10 line-clamp-2 text-sm leading-5 text-brand-charcoal/85">
           {product.description}
         </p>
 
@@ -1242,10 +1223,6 @@ const ProductCardView = ({
             </span>
           )}
         </div>
-
-        <p className="mt-1 text-sm font-medium leading-5 text-brand-charcoal/85">
-          {selectedProduct.packageSizeLabel}
-        </p>
 
         {/* Buttons */}
 

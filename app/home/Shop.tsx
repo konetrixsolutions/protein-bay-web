@@ -4,13 +4,13 @@ import { useState, useEffect, useRef, useId } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  Heart,
   Minus,
   Plus,
   PackageOpen,
   ArrowUpRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
 import {
   formatPackageSize,
   type CollectionKey,
@@ -59,9 +59,11 @@ type Actions = {
 function Product({
   item,
   actions,
+  compactSpacing = false,
 }: {
   item: ProductCardData;
   actions: Actions;
+  compactSpacing?: boolean;
 }) {
   const [selection, select] = useState(item.variantId);
   const variant =
@@ -87,22 +89,12 @@ function Product({
             sizes="(min-width:1440px) 320px, (min-width:1024px) 25vw, (min-width:640px) 33vw, 52vw"
           />
         </Link>
-        <button
-          aria-label={
-            "Save " + item.productName + " " + formatPackageSize(variant)
-          }
-          aria-pressed={saved}
-          className="pb-wishlist-button absolute top-2 right-2 grid size-11 place-items-center rounded-full bg-white shadow-sm"
-          disabled={actions.busy}
-          onClick={() => actions.wishlist(current)}
-        >
-          <Heart size={19} fill={saved ? "currentColor" : "none"} />
-        </button>
+        <WishlistButton active={saved} disabled={actions.busy} label={"Save " + item.productName + " " + formatPackageSize(variant)} onClick={() => actions.wishlist(current)} className="absolute top-2 right-2" />
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3 md:p-4">
         <Link
           href={href}
-          className="mb-auto font-bold leading-tight [overflow-wrap:anywhere] md:text-lg"
+          className={`${compactSpacing ? "" : "mb-auto "}font-bold leading-tight [overflow-wrap:anywhere] md:text-lg`}
         >
           {item.displayName}
         </Link>
@@ -273,7 +265,7 @@ export function Collection({
         }
       >
         {items.map((item) => (
-          <Product key={item.id} item={item} actions={actions} />
+          <Product key={item.id} item={item} actions={actions} compactSpacing={collection === "best-sellers"} />
         ))}
       </div>
     </section>

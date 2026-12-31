@@ -4,7 +4,7 @@ import { ShopLoading, ShopError } from "../ShopState";
 import { toast } from "react-toastify";
 import Image from "next/image";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { FaLock, FaRegTrashAlt, FaShieldAlt, FaTag } from "react-icons/fa";
@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import axios from "axios";
 import { getCartItems } from "@/lib/cartApi";
 import { formatGrams } from "@/lib/catalog";
+import { formatDeliveryRange } from "@/lib/deliveryDisplay";
 import {
   hasAuthSession,
   redirectToLogin,
@@ -66,7 +67,26 @@ type Coupon = {
   expiresAt?: string;
 };
 
+type EligibleDeliveryItem = {
+  variantId: string;
+  productName: string;
+  imageUrl?: string | null;
+  quantity: number;
+  eligibleSlots: Array<{ date: string; slotId: string; slotName: string; startTime: string; endTime: string }>;
+  preferredSlotAvailable?: boolean;
+  preferredSlotReason?: string;
+  alternativeSlots?: Array<{ date: string; slotId: string; slotName: string; startTime: string; endTime: string }>;
+  configuredSlots?: Array<{ date: string; slotId: string; slotName: string; startTime: string; endTime: string; cutoffPassed: boolean }>;
+};
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
+
+const formatCurrency = (amount: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(amount);
 
 const Cart = () => {
   const router = useRouter();
@@ -84,9 +104,9 @@ const Cart = () => {
 
   const [referralBalance, setReferralBalance] = useState(0);
 
-  const [couponError, setCouponError] = useState("");
 
   const [showCouponList, setShowCouponList] = useState(false);
+  const couponValidationInFlight = useRef(false);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -97,6 +117,18 @@ const Cart = () => {
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
 
   const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [checkoutTransition, setCheckoutTransition] = useState(false);
+  const [deliveryItems, setDeliveryItems] = useState<EligibleDeliveryItem[]>([]);
+  const [deliverySelections, setDeliverySelections] = useState<Record<string, { date: string; slotId: string }>>({});
+  const [checkoutAddressId, setCheckoutAddressId] = useState<string | null>(null);
+  const [showDeliveryPicker, setShowDeliveryPicker] = useState(false);
+  const [preferredDeliveryDate, setPreferredDeliveryDate] = useState("");
+  const [preferredDeliverySlotId, setPreferredDeliverySlotId] = useState("");
+  const [preferredEvaluation, setPreferredEvaluation] = useState<EligibleDeliveryItem[]>([]);
+  const [evaluatingDelivery, setEvaluatingDelivery] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState("");
 
   const fetchCartItems = useCallback(async () => {
     const action = { kind: "navigate" as const, returnTo: "/cart" as const };
@@ -322,14 +354,13 @@ const Cart = () => {
     return Math.min(Number(genericValue), subtotal);
   };
 
-  const applyCoupon = (couponCode = coupon) => {
+  const applyCoupon = async (couponCode = coupon) => {
     const code = couponCode.trim().toUpperCase();
     const currentTime = new Date().getTime();
 
-    setCouponError("");
 
     if (!code) {
-      setCouponError("Please enter a coupon code.");
+      toast.error("Please enter a coupon code.");
       return;
     }
 
@@ -340,14 +371,14 @@ const Cart = () => {
     if (!selectedCoupon) {
       setAppliedCoupon(null);
       setCouponDiscount(0);
-      setCouponError("Invalid or expired coupon.");
+      toast.error("Invalid or expired coupon.");
       return;
     }
 
     if (selectedCoupon.isActive === false) {
       setAppliedCoupon(null);
       setCouponDiscount(0);
-      setCouponError("This coupon is no longer active.");
+      toast.error("This coupon is no longer active.");
       return;
     }
 
@@ -357,7 +388,7 @@ const Cart = () => {
     ) {
       setAppliedCoupon(null);
       setCouponDiscount(0);
-      setCouponError("This coupon is not available yet.");
+      toast.error("This coupon is not available yet.");
       return;
     }
 
@@ -367,7 +398,7 @@ const Cart = () => {
     ) {
       setAppliedCoupon(null);
       setCouponDiscount(0);
-      setCouponError("This coupon has expired.");
+      toast.error("This coupon has expired.");
       return;
     }
 
@@ -381,7 +412,7 @@ const Cart = () => {
       setAppliedCoupon(null);
       setCouponDiscount(0);
 
-      setCouponError(`Minimum order value is ₹${Number(minimumOrderAmount)}.`);
+      toast.error(`Minimum order value is ${formatCurrency(Number(minimumOrderAmount))}.`);
 
       return;
     }
@@ -391,20 +422,36 @@ const Cart = () => {
     if (discount <= 0) {
       setAppliedCoupon(null);
       setCouponDiscount(0);
-      setCouponError("This coupon does not have a valid discount.");
+      toast.error("This coupon does not have a valid discount.");
       return;
     }
 
-    setAppliedCoupon(selectedCoupon.code);
-
-    setCouponDiscount(Math.round(discount));
+    if (couponValidationInFlight.current) return;
+    couponValidationInFlight.current = true;
+    try {
+      const response = await axios.post(`${API_URL}/coupons/validate`, {
+        code: selectedCoupon.code,
+        subtotal,
+      }, { withCredentials: true });
+      const validatedDiscount = Number(response.data?.data?.discount);
+      setAppliedCoupon(selectedCoupon.code);
+      setCouponDiscount(Number.isFinite(validatedDiscount) ? Math.round(validatedDiscount) : Math.round(discount));
+      toast.success("Coupon applied successfully.");
+    } catch (error) {
+      setAppliedCoupon(null);
+      setCouponDiscount(0);
+      const message = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+      toast.error(message || "Unable to validate this coupon.");
+    } finally {
+      couponValidationInFlight.current = false;
+    }
   };
 
   const removeCoupon = () => {
     setAppliedCoupon(null);
     setCouponDiscount(0);
     setCoupon("");
-    setCouponError("");
+    toast.success("Coupon removed.");
   };
 
   const getCouponUnavailableReason = (availableCoupon: Coupon) => {
@@ -412,7 +459,7 @@ const Cart = () => {
     if (availableCoupon.isActive === false) return "Unavailable";
     if (availableCoupon.startsAt && new Date(availableCoupon.startsAt).getTime() > currentTime) return "Not active yet";
     if (availableCoupon.expiresAt && new Date(availableCoupon.expiresAt).getTime() < currentTime) return "Expired";
-    if (minimum !== undefined && subtotal < Number(minimum)) return `Requires ₹${Number(minimum)} minimum order`;
+    if (minimum !== undefined && subtotal < Number(minimum)) return `Requires ${formatCurrency(Number(minimum))} minimum order`;
     return null;
   };
 
@@ -422,9 +469,9 @@ const Cart = () => {
     const type = (availableCoupon.discountType ?? availableCoupon.type ?? "").toUpperCase();
     const value = availableCoupon.percentage ?? availableCoupon.discountValue ?? availableCoupon.discount ?? availableCoupon.value ?? 0;
     if (type === "PERCENTAGE" || type === "PERCENT") {
-      return `Get ${value}% OFF${minimum ? ` on orders above ₹${minimum}` : " on eligible orders"}${maximum ? `. Save up to ₹${maximum}!` : "!"}`;
+      return `Get ${value}% OFF${minimum ? ` on orders above ${formatCurrency(Number(minimum))}` : " on eligible orders"}${maximum ? `. Save up to ${formatCurrency(Number(maximum))}!` : "!"}`;
     }
-    return `Enjoy ₹${value} OFF${minimum ? ` when your order reaches ₹${minimum}` : " on your order"}.`;
+    return `Enjoy ${formatCurrency(Number(value))} OFF${minimum ? ` when your order reaches ${formatCurrency(Number(minimum))}` : " on your order"}.`;
   };
 
   const formatVariantLabel = (variant: CartItem["variants"][number]) =>
@@ -434,8 +481,166 @@ const Cart = () => {
     (availableCoupon) => !getCouponUnavailableReason(availableCoupon),
   );
 
+  const getCouponDiscountLabel = (availableCoupon: Coupon) =>
+    availableCoupon.discountType?.toUpperCase() === "PERCENTAGE"
+      ? `${availableCoupon.discountValue}% off`
+      : `${formatCurrency(Number(availableCoupon.discountValue ?? availableCoupon.discount ?? 0))} off`;
+
+  const placeCodOrder = async () => {
+    if (submittingOrder) return;
+
+    if (cartItems.length === 0) {
+      toast.error("Your cart is empty.");
+      return;
+    }
+
+    setSubmittingOrder(true);
+
+    try {
+      if (!checkoutAddressId || !preferredDeliveryDate || !preferredDeliverySlotId) {
+        toast.error("Please select a delivery date and slot.");
+        return;
+      }
+
+      let finalEvaluation = preferredEvaluation;
+      let finalSelections = deliverySelections;
+      if (!finalEvaluation.length) {
+        const result = await evaluatePreferredDelivery();
+        if (!result) return;
+        finalEvaluation = result.evaluation;
+        finalSelections = result.selections;
+      }
+      if (finalEvaluation.some((item) => !finalSelections[item.variantId])) {
+        toast.error("Please choose an alternative slot for each unavailable product.");
+        return;
+      }
+
+      const response = await axios.post(
+        `${API_URL}/orders`,
+        {
+          addressId: checkoutAddressId,
+          ...(appliedCoupon ? { couponCode: appliedCoupon } : {}),
+          useReferralBonus,
+          preferredDeliveryDate,
+          preferredDeliverySlotId,
+          deliverySelections: deliveryItems.map((item) => ({ variantId: item.variantId, ...finalSelections[item.variantId] })),
+        },
+        { withCredentials: true },
+      );
+
+      if (!response.data?.success || !response.data?.data?.id) {
+        throw new Error(response.data?.message || "Unable to place your order.");
+      }
+
+      const orderId = response.data.data.id as string;
+      setCartItems([]);
+      setCoupon("");
+      setAppliedCoupon(null);
+      setCouponDiscount(0);
+      setUseReferralBonus(false);
+      setCheckoutTransition(true);
+      window.dispatchEvent(new Event("cartUpdated"));
+      router.push(`/order-confirmation/${orderId}`);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 401) {
+        redirectToLogin(router, { kind: "navigate", returnTo: "/cart" });
+        return;
+      }
+
+      const message = axios.isAxiosError(error)
+        ? error.response?.data?.message
+        : error instanceof Error
+          ? error.message
+          : undefined;
+      const couponFailure = Boolean(appliedCoupon && message && /coupon|discount|maximum number of times/i.test(message));
+      if (couponFailure) {
+        toast.error(message as string);
+        setAppliedCoupon(null);
+        setCouponDiscount(0);
+      } else {
+        toast.error(message || "Unable to place your order. Your cart is unchanged.");
+      }
+    } finally {
+      setSubmittingOrder(false);
+    }
+  };
+
+  const beginCheckout = async () => {
+    if (submittingOrder || cartItems.length === 0) return;
+    setSubmittingOrder(true);
+    try {
+      const profileResponse = await axios.get(`${API_URL}/auth/profile`, { withCredentials: true });
+      const addresses = Array.isArray(profileResponse.data?.data?.addresses) ? profileResponse.data.data.addresses : [];
+      const deliveryAddress = addresses.find((address: { isDefault?: boolean }) => address.isDefault) ?? addresses[0];
+      if (!deliveryAddress?.id) {
+        toast.error("Please add a delivery address before checkout.");
+        return;
+      }
+      const eligibilityResponse = await axios.post(`${API_URL}/delivery-slots/eligible`, {
+        items: cartItems.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+      }, { withCredentials: true });
+      const items = Array.isArray(eligibilityResponse.data?.data?.items) ? eligibilityResponse.data.data.items as EligibleDeliveryItem[] : [];
+      if (!items.length || items.some((item) => item.eligibleSlots.length === 0)) {
+        toast.error("No delivery slots are currently available for one or more products.");
+        return;
+      }
+      setCheckoutAddressId(deliveryAddress.id as string);
+      setDeliveryItems(items);
+      const firstDate = items.flatMap((item) => item.eligibleSlots).sort((a, b) => a.date.localeCompare(b.date))[0]?.date ?? "";
+      const firstSlot = items.flatMap((item) => item.eligibleSlots).find((slot) => slot.date === firstDate)?.slotId ?? "";
+      setPreferredDeliveryDate(firstDate);
+      setCalendarMonth(firstDate.slice(0, 7));
+      setPreferredDeliverySlotId(firstSlot);
+      setPreferredEvaluation([]);
+      setDeliverySelections({});
+      setShowDeliveryPicker(true);
+    } catch (error) {
+      const message = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+      toast.error(message || "Unable to load delivery slots.");
+    } finally {
+      setSubmittingOrder(false);
+    }
+  };
+
+  const availableDeliveryDates = [...new Set(deliveryItems.flatMap((item) => item.eligibleSlots.map((slot) => slot.date)))].sort();
+  const preferredSlotsForDate = [...new Map(deliveryItems.flatMap((item) => (item.configuredSlots ?? item.eligibleSlots).filter((slot) => slot.date === preferredDeliveryDate)).map((slot) => [slot.slotId, slot])).values()].slice(0, 2);
+  const calendarMonths = [...new Set(availableDeliveryDates.map((date) => date.slice(0, 7)))];
+  const calendarMonthIndex = calendarMonths.indexOf(calendarMonth);
+  const calendarMonthDate = calendarMonth ? new Date(`${calendarMonth}-01T00:00:00Z`) : new Date();
+  const calendarDaysInMonth = new Date(Date.UTC(calendarMonthDate.getUTCFullYear(), calendarMonthDate.getUTCMonth() + 1, 0)).getUTCDate();
+  const calendarDays = Array.from({ length: calendarDaysInMonth }, (_, index) => `${calendarMonth}-${String(index + 1).padStart(2, "0")}`);
+  const calendarLeadingDays = new Date(Date.UTC(calendarMonthDate.getUTCFullYear(), calendarMonthDate.getUTCMonth(), 1)).getUTCDay();
+  const slotAvailableForAnyProduct = (slotId: string, date: string) => deliveryItems.some((item) => item.eligibleSlots.some((slot) => slot.slotId === slotId && slot.date === date));
+
+  const evaluatePreferredDelivery = async (): Promise<{ evaluation: EligibleDeliveryItem[]; selections: Record<string, { date: string; slotId: string }>; } | null> => {
+    if (!preferredDeliveryDate || !preferredDeliverySlotId) return null;
+    setEvaluatingDelivery(true);
+    try {
+      const response = await axios.post(`${API_URL}/delivery-slots/eligible`, {
+        items: cartItems.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
+        preferredDate: preferredDeliveryDate,
+        preferredSlotId: preferredDeliverySlotId,
+      }, { withCredentials: true });
+      const evaluation = Array.isArray(response.data?.data?.items) ? response.data.data.items as EligibleDeliveryItem[] : [];
+      setPreferredEvaluation(evaluation);
+      const selections = Object.fromEntries(evaluation.map((item) => {
+        const preferred = item.eligibleSlots.find((slot) => slot.date === preferredDeliveryDate && slot.slotId === preferredDeliverySlotId);
+        return [item.variantId, preferred ? { date: preferred.date, slotId: preferred.slotId } : undefined];
+      }).filter((entry): entry is [string, { date: string; slotId: string }] => Boolean(entry[1])));
+      setDeliverySelections(selections);
+      return { evaluation, selections };
+    } catch (error) {
+      const message = axios.isAxiosError(error) ? error.response?.data?.message : undefined;
+      toast.error(message || "Unable to evaluate this delivery option.");
+      return null;
+    } finally {
+      setEvaluatingDelivery(false);
+    }
+  };
+
   if (loading) return <ShopLoading label="Loading your cart" />;
   if (loadError) return <ShopError message="We couldn't load your cart." />;
+  if (checkoutTransition) return <ShopLoading label="Confirming your order" />;
 
   if (cartItems.length === 0) {
     return (
@@ -504,7 +709,7 @@ const Cart = () => {
 
         {/* MAIN GRID */}
 
-        <div className="mt-7 grid items-start gap-6 xl:grid-cols-[minmax(0,1.95fr)_minmax(330px,0.85fr)]">
+        <div className="mt-7 grid items-start gap-6 min-[1200px]:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.9fr)] min-[1400px]:grid-cols-[minmax(0,1.65fr)_minmax(360px,0.9fr)]">
           {/* LEFT - CART ITEMS */}
 
           <section className="rounded-[1.75rem] border border-brand-border bg-white p-4 shadow-[0_14px_40px_rgba(35,53,43,0.07)] sm:p-6 lg:p-7">
@@ -519,7 +724,7 @@ const Cart = () => {
             </div>
 
             <div className="mt-5 overflow-hidden rounded-2xl border border-brand-border">
-              <div className="hidden grid-cols-[minmax(300px,1fr)_172px_95px_132px_78px_48px] gap-3 border-b border-brand-border bg-brand-cream/60 px-5 py-4 text-sm font-bold text-brand-forest xl:grid">
+              <div className="hidden gap-3 border-b border-brand-border bg-brand-cream/60 px-5 py-4 text-sm font-bold text-brand-forest lg:grid lg:grid-cols-[minmax(180px,1fr)_115px_82px_124px_72px_40px] min-[1400px]:grid-cols-[minmax(300px,1fr)_115px_90px_124px_72px_40px]">
                 <span>Product</span><span>Variant</span><span>Price</span><span>Quantity</span><span>Total</span><span aria-hidden="true" />
               </div>
               <div className="divide-y divide-brand-border">
@@ -532,19 +737,19 @@ const Cart = () => {
                           <span className="relative size-[4.5rem] shrink-0 overflow-hidden rounded-xl bg-brand-cream">
                             <Image src={item.image} alt={item.name} fill className="object-cover object-center" />
                           </span>
-                          <span className="min-w-0">
-                            <span className="block whitespace-normal break-normal text-sm font-bold leading-5 text-brand-charcoal">{item.name}</span>
+                          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                            <span className="basis-full whitespace-normal break-normal text-sm font-bold leading-5 text-brand-charcoal">{item.name}</span>
                             <Select value={item.variantId} onValueChange={(value) => changeVariant(item.id, value)} disabled={isUpdating}>
-                              <SelectTrigger aria-label={`Select package for ${item.name}`} className="mt-1 h-10 w-[115px] max-w-full rounded-lg border-brand-border bg-brand-cream px-2 text-xs font-semibold text-brand-forest">
+                              <SelectTrigger aria-label={`Select package for ${item.name}`} className="mt-1 h-10 w-[115px] max-w-full shrink-0 rounded-lg border-brand-border bg-brand-cream px-2 text-xs font-semibold text-brand-forest">
                                 <SelectValue placeholder={item.subtitle || "Package"} />
                               </SelectTrigger>
                               <SelectContent position="popper" className="border-brand-border bg-white p-1 shadow-xl">
                                 {item.variants.length > 0 ? item.variants.map((variant) => <SelectItem key={variant.id} value={variant.id} disabled={variant.stock < item.quantity} className="px-3 py-3 text-sm data-[highlighted]:bg-accent data-[highlighted]:text-brand-forest data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-brand-forest">{formatVariantLabel(variant)}{variant.stock < item.quantity ? " (Unavailable)" : ""}</SelectItem>) : <SelectItem value={item.variantId} className="px-3 py-3">{item.subtitle || "Package"}</SelectItem>}
                               </SelectContent>
                             </Select>
-                            <span className="mt-1 flex items-center gap-2 text-sm font-bold text-brand-charcoal">
-                              ₹{item.price}
-                              {item.mrp !== undefined && item.mrp > item.price && <span className="text-xs font-normal text-brand-muted line-through">₹{item.mrp}</span>}
+                            <span className="mt-1 flex items-center gap-2 whitespace-nowrap text-sm font-bold text-brand-charcoal">
+                              {formatCurrency(item.price)}
+                              {item.mrp !== undefined && item.mrp > item.price && <span className="text-xs font-normal text-brand-muted line-through">{formatCurrency(item.mrp)}</span>}
                             </span>
                           </span>
                         </Link>
@@ -554,13 +759,12 @@ const Cart = () => {
                             <span className="flex h-8 min-w-8 items-center justify-center border-x border-brand-border px-2 text-[15px] font-bold text-brand-charcoal">{isUpdating ? "..." : item.quantity}</span>
                             <Button onClick={() => updateQuantity(item.id, item.quantity + 1)} disabled={isUpdating} variant="ghost" aria-label="Increase quantity" className="size-10 p-0 text-brand-forest">+</Button>
                           </div>
-                          <p className="min-w-0 text-sm font-bold text-brand-charcoal">₹{item.price * item.quantity}</p>
                           <Button onClick={() => removeItem(item.id)} disabled={isUpdating} variant="ghost" aria-label={isUpdating ? "Removing item" : `Remove ${item.name}`} title="Remove item" className="h-9 w-9 shrink-0 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"><FaRegTrashAlt size={14} /></Button>
                         </div>
                       </div>
-                      <div className="hidden min-w-0 grid-cols-1 gap-4 bg-white p-5 transition-colors hover:bg-brand-cream/30 sm:grid sm:grid-cols-2 xl:grid-cols-[minmax(300px,1fr)_172px_95px_132px_78px_48px] xl:items-center xl:px-5">
-                      <Link href={`/products/${item.productId}`} className="col-span-1 flex min-w-0 items-center gap-3 sm:col-span-2 xl:col-span-1">
-                        <span className="relative size-[4.75rem] shrink-0 overflow-hidden rounded-xl bg-brand-cream xl:size-[5.5rem]">
+                      <div className="hidden min-w-0 grid-cols-1 gap-4 bg-white p-5 transition-colors hover:bg-brand-cream/30 sm:grid sm:grid-cols-2 lg:grid-cols-[minmax(180px,1fr)_115px_82px_124px_72px_40px] lg:items-center lg:px-5 min-[1400px]:grid-cols-[minmax(300px,1fr)_115px_90px_124px_72px_40px]">
+                      <Link href={`/products/${item.productId}`} className="col-span-1 flex min-w-0 items-center gap-3 sm:col-span-2 lg:col-span-1">
+                        <span className="relative size-[4.75rem] shrink-0 overflow-hidden rounded-xl bg-brand-cream lg:size-[5.5rem]">
                           <Image src={item.image} alt={item.name} fill className="object-cover object-center" />
                         </span>
                         <span className="min-w-0 break-normal [overflow-wrap:normal]">
@@ -576,15 +780,15 @@ const Cart = () => {
                           {item.variants.length > 0 ? item.variants.map((variant) => <SelectItem key={variant.id} value={variant.id} disabled={variant.stock < item.quantity} className="px-3 py-3 text-sm data-[highlighted]:bg-accent data-[highlighted]:text-brand-forest data-[state=checked]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-brand-forest">{formatVariantLabel(variant)}{variant.stock < item.quantity ? " (Unavailable)" : ""}</SelectItem>) : <SelectItem value={item.variantId} className="px-3 py-3">{item.subtitle || "Package"}</SelectItem>}
                         </SelectContent>
                       </Select>
-                      <span className="flex items-center gap-2 text-sm font-bold text-brand-charcoal">₹{item.price}{item.mrp !== undefined && item.mrp > item.price && <span className="text-xs font-normal text-brand-muted line-through">₹{item.mrp}</span>}</span>
-                      <div className="flex items-center justify-between gap-3 xl:justify-start">
+                      <span className="flex items-center gap-2 text-sm font-bold text-brand-charcoal">{formatCurrency(item.price)}{item.mrp !== undefined && item.mrp > item.price && <span className="text-xs font-normal text-brand-muted line-through">{formatCurrency(item.mrp)}</span>}</span>
+                      <div className="flex items-center justify-between gap-3 lg:justify-start">
                         <div className="flex h-[42px] items-center overflow-hidden rounded-lg border border-brand-border">
                           <Button onClick={() => updateQuantity(item.id, item.quantity - 1)} disabled={item.quantity <= 1 || isUpdating} variant="ghost" aria-label="Decrease quantity" className="size-[42px] p-0 text-brand-forest">−</Button>
                           <span className="flex h-8 min-w-8 items-center justify-center border-x border-brand-border px-2 text-[15px] font-bold text-brand-charcoal">{isUpdating ? "..." : item.quantity}</span>
                           <Button onClick={() => updateQuantity(item.id, item.quantity + 1)} disabled={isUpdating} variant="ghost" aria-label="Increase quantity" className="size-[42px] p-0 text-brand-forest">+</Button>
                         </div>
                       </div>
-                      <div className="flex items-center"><p className="text-base font-bold text-brand-charcoal">₹{item.price * item.quantity}</p></div>
+                      <div className="flex items-center"><p className="text-base font-bold text-brand-charcoal">{formatCurrency(item.price * item.quantity)}</p></div>
                       <div className="flex items-center justify-end">
                         <Button onClick={() => removeItem(item.id)} disabled={isUpdating} variant="ghost" aria-label={isUpdating ? "Removing item" : `Remove ${item.name}`} title="Remove item" className="h-9 w-9 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"><FaRegTrashAlt size={14} /></Button>
                       </div>
@@ -616,7 +820,7 @@ const Cart = () => {
 
           {/* RIGHT - ORDER SUMMARY */}
 
-          <aside className="xl:sticky xl:top-24">
+          <aside className="min-[1400px]:sticky min-[1400px]:top-24">
             <section className="rounded-[1.75rem] border border-brand-border bg-white p-5 shadow-[0_14px_40px_rgba(35,53,43,0.07)] sm:p-6 lg:p-7">
               {/* Header */}
 
@@ -632,7 +836,7 @@ const Cart = () => {
                   variant="ghost"
                   aria-expanded={mobileSummaryOpen}
                   aria-label="Toggle order summary"
-                  className="xl:hidden"
+                  className="min-[1400px]:hidden"
                 >
                   {mobileSummaryOpen ? (
                     <IoChevronUp size={16} />
@@ -647,7 +851,7 @@ const Cart = () => {
               <div
                 className={`${
                   mobileSummaryOpen ? "block" : "hidden"
-                } mt-5 xl:block`}
+                } mt-5 min-[1400px]:block`}
               >
                 {/* Price Breakdown */}
 
@@ -659,7 +863,7 @@ const Cart = () => {
                     </span>
 
                     <span className="font-medium text-brand-charcoal">
-                      ₹{subtotal}
+                      {formatCurrency(subtotal)}
                     </span>
                   </div>
 
@@ -674,7 +878,7 @@ const Cart = () => {
                       </span>
 
                       <span className="font-medium text-brand-charcoal">
-                        ₹{deliveryFee}
+                        {formatCurrency(deliveryFee)}
                       </span>
                     </div>
                   )}
@@ -684,8 +888,7 @@ const Cart = () => {
                       <span className="text-brand-muted">Savings</span>
 
                       <span className="font-semibold text-brand-forest">
-                        -₹
-                        {couponDiscount}
+                        -{formatCurrency(couponDiscount)}
                       </span>
                     </div>
                   )}
@@ -695,8 +898,7 @@ const Cart = () => {
                       <span className="text-brand-muted">Referral Bonus</span>
 
                       <span className="font-semibold text-brand-forest">
-                        -₹
-                        {referralDiscount}
+                        -{formatCurrency(referralDiscount)}
                       </span>
                     </div>
                   )}
@@ -712,7 +914,7 @@ const Cart = () => {
                   </span>
 
                   <span className="text-lg font-bold text-brand-charcoal">
-                    ₹{Math.max(0, totalBeforeDiscount - totalDiscount)}
+                    {formatCurrency(Math.max(0, totalBeforeDiscount - totalDiscount))}
                   </span>
                 </div>
 
@@ -726,7 +928,7 @@ const Cart = () => {
                       </div>
 
                       <div>
-                        <p className="text-base font-bold text-brand-forest">
+                        <p className="whitespace-nowrap text-base font-bold text-brand-forest">
                           Exclusive Offers
                         </p>
                         <p className="mt-0.5 text-sm text-brand-charcoal">
@@ -736,7 +938,7 @@ const Cart = () => {
                     </div>
 
                     {eligibleCoupons.length > 0 && (
-                      <span className="rounded-full border border-brand-border bg-white px-3 py-1 text-xs font-bold text-brand-forest">
+                      <span className="shrink-0 whitespace-nowrap rounded-full border border-brand-border bg-white px-3 py-1 text-xs font-bold text-brand-forest">
                         {eligibleCoupons.length} {eligibleCoupons.length === 1 ? "offer" : "offers"}
                       </span>
                     )}
@@ -752,7 +954,7 @@ const Cart = () => {
                           {appliedCoupon}
                         </p>
                         <p className="text-[11px] text-brand-muted">
-                          ₹{couponDiscount} discount applied
+                          {formatCurrency(couponDiscount)} discount applied
                         </p>
                       </div>
 
@@ -820,32 +1022,25 @@ const Cart = () => {
                                         }
                                         type="button"
                                         onClick={() => {
-                                          setCoupon(availableCoupon.code);
                                           applyCoupon(availableCoupon.code);
                                         }}
-                                        className="group grid w-full grid-cols-[minmax(0,1fr)_72px] items-start gap-x-3 rounded-2xl border border-brand-border bg-brand-cream px-4 py-3.5 text-left shadow-sm transition-all hover:border-brand-forest/30 disabled:cursor-not-allowed disabled:opacity-60"
+                                        className="group grid w-full grid-cols-[minmax(0,1fr)_88px] items-stretch gap-x-4 rounded-2xl border border-brand-border bg-brand-cream px-4 py-3.5 text-left shadow-sm transition-all hover:border-brand-forest/30 disabled:cursor-not-allowed disabled:opacity-60 min-[1024px]:grid-cols-[minmax(0,1fr)_150px]"
                                       >
                                         <div className="min-w-0">
                                           <span className="hidden">
                                             SAVE
                                           </span>
 
-                                          <div className="grid flex-1 grid-cols-2 items-center gap-x-3">
-                                            <span className="text-sm font-bold text-brand-forest">
+                                          <div className="grid flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+                                            <span className="whitespace-nowrap text-sm font-bold text-brand-forest">
                                               {availableCoupon.code}
-                                            </span>
-                                            <span className="text-right text-base font-bold text-brand-gold">
-                                              {availableCoupon.discountType?.toUpperCase() ===
-                                              "PERCENTAGE"
-                                                ? `${availableCoupon.discountValue}% off`
-                                                : `₹${availableCoupon.discountValue ?? availableCoupon.discount ?? 0} off`}
                                             </span>
                                             <span className="hidden">
                                               {minimumOrderAmount
-                                                ? `Min order: ₹${minimumOrderAmount}`
+                                                ? `Min order: ${formatCurrency(Number(minimumOrderAmount))}`
                                                 : "No min order"}
                                               {maxDiscountAmount
-                                                ? ` • Max save: ₹${maxDiscountAmount}`
+                                                ? ` • Max save: ${formatCurrency(Number(maxDiscountAmount))}`
                                                 : ""}
                                             </span>
                                             <span className="col-span-2 mt-1 text-[13px] text-brand-charcoal">
@@ -854,9 +1049,14 @@ const Cart = () => {
                                           </div>
                                         </div>
 
-                                      <span className="row-start-1 col-start-2 self-center inline-flex h-10 min-w-[72px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-brand-forest px-3 text-xs font-bold text-white transition-colors">
+                                      <div className="row-start-1 col-start-2 flex min-w-0 flex-col items-center justify-center gap-2 self-stretch sm:flex-row">
+                                        <span className="inline-flex whitespace-nowrap rounded-md border border-brand-gold-hover/50 bg-brand-gold/15 px-2 py-1 text-xs font-bold text-brand-gold-hover">
+                                          {getCouponDiscountLabel(availableCoupon)}
+                                        </span>
+                                        <span className="inline-flex h-10 min-w-[72px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-brand-forest px-3 text-xs font-bold text-white transition-colors">
                                           Apply
                                         </span>
+                                      </div>
                                       </button>
                                     );
                                   })}
@@ -876,32 +1076,25 @@ const Cart = () => {
                                     }
                                     type="button"
                                     onClick={() => {
-                                      setCoupon(availableCoupon.code);
                                       applyCoupon(availableCoupon.code);
                                     }}
-                                    className="group grid w-full grid-cols-[minmax(0,1fr)_72px] items-start gap-x-3 rounded-2xl border border-brand-border bg-brand-cream px-4 py-3.5 text-left shadow-sm transition-all hover:border-brand-forest/30 disabled:cursor-not-allowed disabled:opacity-60"
+                                    className="group grid w-full grid-cols-[minmax(0,1fr)_88px] items-stretch gap-x-4 rounded-2xl border border-brand-border bg-brand-cream px-4 py-3.5 text-left shadow-sm transition-all hover:border-brand-forest/30 disabled:cursor-not-allowed disabled:opacity-60 min-[1024px]:grid-cols-[minmax(0,1fr)_150px]"
                                   >
                                     <div className="min-w-0">
                                       <span className="hidden">
                                         SAVE
                                       </span>
 
-                                      <div className="grid flex-1 grid-cols-2 items-center gap-x-3">
-                                        <span className="text-sm font-bold text-brand-forest">
+                                      <div className="grid flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+                                        <span className="whitespace-nowrap text-sm font-bold text-brand-forest">
                                           {availableCoupon.code}
-                                        </span>
-                                        <span className="text-right text-base font-bold text-brand-gold">
-                                          {availableCoupon.discountType?.toUpperCase() ===
-                                          "PERCENTAGE"
-                                            ? `${availableCoupon.discountValue}% off`
-                                            : `₹${availableCoupon.discountValue ?? availableCoupon.discount ?? 0} off`}
                                         </span>
                                         <span className="hidden">
                                           {minimumOrderAmount
-                                            ? `Min order: ₹${minimumOrderAmount}`
+                                            ? `Min order: ${formatCurrency(Number(minimumOrderAmount))}`
                                             : "No min order"}
                                           {maxDiscountAmount
-                                            ? ` • Max save: ₹${maxDiscountAmount}`
+                                            ? ` • Max save: ${formatCurrency(Number(maxDiscountAmount))}`
                                             : ""}
                                         </span>
                                         <span className="col-span-2 mt-1 text-[13px] text-brand-charcoal">
@@ -910,9 +1103,14 @@ const Cart = () => {
                                       </div>
                                     </div>
 
-                                    <span className="row-start-1 col-start-2 self-center inline-flex h-10 min-w-[72px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-brand-forest px-3 text-xs font-bold text-white transition-colors">
-                                      Apply
-                                    </span>
+                                    <div className="row-start-1 col-start-2 flex min-w-0 flex-col items-center justify-center gap-2 self-stretch sm:flex-row">
+                                      <span className="inline-flex whitespace-nowrap rounded-md border border-brand-gold-hover/50 bg-brand-gold/15 px-2 py-1 text-xs font-bold text-brand-gold-hover">
+                                        {getCouponDiscountLabel(availableCoupon)}
+                                      </span>
+                                      <span className="inline-flex h-10 min-w-[72px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-brand-forest px-3 text-xs font-bold text-white transition-colors">
+                                        Apply
+                                      </span>
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -958,11 +1156,6 @@ const Cart = () => {
                     </>
                   )}
 
-                  {couponError && (
-                    <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] font-medium text-red-600">
-                      {couponError}
-                    </p>
-                  )}
                 </div>
 
                 {/* REFERRAL BONUS */}
@@ -984,7 +1177,7 @@ const Cart = () => {
                         </div>
 
                         <p className="mt-1 text-[11px] text-muted-foreground">
-                          Available balance: ₹{referralBalance}
+                          Available balance: {formatCurrency(referralBalance)}
                         </p>
                       </div>
                     </div>
@@ -1000,15 +1193,20 @@ const Cart = () => {
                         />
 
                         <span className="text-xs text-brand-charcoal">
-                          Apply ₹{referralBalance} Available
+                          Apply {formatCurrency(referralBalance)} Available
                         </span>
                       </div>
 
                       {useReferralBonus && (
-                        <span className="text-sm font-bold text-brand-forest">
+                        <>
+                        <span className="hidden text-sm font-bold text-brand-forest">
                           -₹
                           {referralDiscount}
                         </span>
+                        <span className="text-sm font-bold text-brand-forest">
+                          -{formatCurrency(referralDiscount)}
+                        </span>
+                        </>
                       )}
                     </label>
                   </div>
@@ -1022,12 +1220,12 @@ const Cart = () => {
                   </p>
 
                   <p className="mt-2 text-3xl font-bold tracking-tight text-brand-forest">
-                    ₹{payableAmount}
+                    {formatCurrency(payableAmount)}
                   </p>
 
                   {totalDiscount > 0 && (
                     <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-brand-forest">
-                      ✨ You will save ₹{totalDiscount} on this order!
+                      ✨ You will save {formatCurrency(totalDiscount)} on this order!
                     </p>
                   )}
                 </div>
@@ -1035,16 +1233,13 @@ const Cart = () => {
                 {/* CHECKOUT */}
 
                 <Button
-                  onClick={() =>
-                    toast.info("Checkout is currently unavailable.", {
-                      toastId: "checkout-unavailable",
-                    })
-                  }
+                  onClick={() => void beginCheckout()}
+                  disabled={submittingOrder}
                   variant="gold"
                   className="mt-5 h-12 w-full"
                 >
                   <FaLock size={13} />
-                  Proceed to Checkout
+                  {submittingOrder ? "Placing order..." : "Proceed to Checkout"}
                   <FiArrowRight size={17} />
                 </Button>
 
@@ -1057,6 +1252,54 @@ const Cart = () => {
             </section>
           </aside>
         </div>
+        {showDeliveryPicker && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-charcoal/40 p-4">
+            <section className="w-full max-w-2xl rounded-3xl border border-brand-border bg-white p-5 shadow-2xl sm:p-7 lg:max-h-none lg:overflow-visible max-sm:max-h-[calc(100vh-1rem)] max-sm:overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="delivery-picker-title">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="shop-kicker">Delivery scheduling</p>
+                  <h2 id="delivery-picker-title" className="mt-1 text-2xl font-bold text-brand-charcoal">Choose your delivery</h2>
+                  <p className="mt-1 text-sm text-brand-muted">Select your preferred delivery date and time for your order.</p>
+                </div>
+                <Button variant="ghost" className="size-10 shrink-0 rounded-full p-0 text-brand-charcoal hover:bg-brand-cream" onClick={() => setShowDeliveryPicker(false)} aria-label="Close delivery slot picker"><span className="block text-[20px] leading-none" aria-hidden="true">×</span></Button>
+              </div>
+              <div className="mt-5">
+                <label className="text-sm font-semibold text-brand-charcoal" htmlFor="delivery-date">Preferred delivery date</label>
+                <div className="mt-2">
+                  <button id="delivery-date" type="button" onClick={() => setShowCalendar((current) => !current)} className="flex h-12 w-full items-center justify-between rounded-xl border border-brand-border bg-brand-cream px-3 text-left text-sm text-brand-charcoal outline-none transition focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20"><span>{preferredDeliveryDate ? new Date(`${preferredDeliveryDate}T00:00:00+05:30`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Select a delivery date"}</span><span aria-hidden="true">▾</span></button>
+                  {showCalendar && <div className="mt-3 rounded-2xl border border-brand-border bg-brand-cream/40 p-4 shadow-inner"><div className="flex items-center justify-between"><button type="button" className="rounded-lg px-2 py-1 text-brand-forest disabled:opacity-30" disabled={calendarMonthIndex <= 0} onClick={() => setCalendarMonth(calendarMonths[calendarMonthIndex - 1])}>‹</button><p className="text-sm font-bold text-brand-charcoal">{calendarMonthDate.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}</p><button type="button" className="rounded-lg px-2 py-1 text-brand-forest disabled:opacity-30" disabled={calendarMonthIndex < 0 || calendarMonthIndex >= calendarMonths.length - 1} onClick={() => setCalendarMonth(calendarMonths[calendarMonthIndex + 1])}>›</button></div><div className="mt-3 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-brand-muted">{["S", "M", "T", "W", "T", "F", "S"].map((day, index) => <span key={`${day}-${index}`}>{day}</span>)}</div><div className="mt-1 grid grid-cols-7 gap-1">{Array.from({ length: calendarLeadingDays }).map((_, index) => <span key={`blank-${index}`} />)}{calendarDays.map((date) => { const enabled = availableDeliveryDates.includes(date); return <button key={date} type="button" disabled={!enabled} onClick={() => { setPreferredDeliveryDate(date); setPreferredDeliverySlotId(""); setPreferredEvaluation([]); setShowCalendar(false); }} className={`h-9 rounded-lg text-sm ${preferredDeliveryDate === date ? "bg-brand-forest font-bold text-white" : enabled ? "text-brand-charcoal hover:bg-brand-forest/10" : "cursor-not-allowed text-brand-muted/40"}`}>{Number(date.slice(-2))}</button>; })}</div></div>}
+                </div>
+              </div>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                {preferredSlotsForDate.map((slot) => { const available = slotAvailableForAnyProduct(slot.slotId, preferredDeliveryDate); return <button key={slot.slotId} type="button" disabled={!available} onClick={() => { setPreferredDeliverySlotId(slot.slotId); setPreferredEvaluation([]); }} className={`rounded-2xl border p-4 text-left transition ${preferredDeliverySlotId === slot.slotId ? "border-brand-forest bg-accent ring-2 ring-brand-forest/20" : available ? "border-brand-border bg-white hover:border-brand-forest" : "cursor-not-allowed border-brand-border bg-brand-cream text-brand-muted/60"}`}><p className="font-semibold">{slot.slotName}</p><p className="mt-1 text-sm text-brand-muted">{formatDeliveryRange(slot.startTime, slot.endTime)}</p><p className="mt-2 text-xs font-medium">{preferredDeliverySlotId === slot.slotId ? "Selected" : available ? "Available" : "Unavailable"}</p></button>; })}
+              </div>
+              <div className="mt-5 space-y-4">
+                {preferredEvaluation.length > 0 && preferredEvaluation.some((item) => item.preferredSlotAvailable === false) && <div className="rounded-2xl border border-brand-gold/40 bg-brand-gold/10 p-4"><h3 className="text-lg font-bold text-brand-charcoal">Let&apos;s find another delivery slot!</h3><p className="mt-1 text-sm text-brand-muted">Some products need a little more preparation time. Choose an alternative delivery slot for them.</p></div>}
+                {preferredEvaluation.filter((item) => item.preferredSlotAvailable === false).map((item) => {
+                  const selected = deliverySelections[item.variantId];
+                  return (
+                    <div className="rounded-2xl border border-brand-border bg-brand-cream/50 p-4" key={item.variantId}>
+                      <p className="font-semibold text-brand-charcoal">{item.productName} <span className="text-xs font-normal text-brand-muted">× {item.quantity}</span></p>
+                      <select
+                        value={selected ? `${selected.date}|${selected.slotId}` : ""}
+                        onChange={(event) => {
+                          const [date, slotId] = event.target.value.split("|");
+                          setDeliverySelections((current) => ({ ...current, [item.variantId]: { date, slotId } }));
+                        }}
+                        className="mt-3 h-11 w-full rounded-xl border border-brand-border bg-white px-3 text-sm text-brand-charcoal outline-none focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20"
+                      >
+                        {(item.alternativeSlots ?? item.eligibleSlots).map((slot) => <option key={`${slot.date}|${slot.slotId}`} value={`${slot.date}|${slot.slotId}`}>{slot.date} · {slot.slotName} ({formatDeliveryRange(slot.startTime, slot.endTime)})</option>)}
+                      </select>
+                    </div>
+                  );
+                })}
+              </div>
+              <Button className="mt-5 h-12 w-full" variant="forest" disabled={submittingOrder || evaluatingDelivery || !preferredDeliveryDate || !preferredDeliverySlotId || (preferredEvaluation.length > 0 && preferredEvaluation.some((item) => !deliverySelections[item.variantId]))} onClick={() => void placeCodOrder()}>
+                {evaluatingDelivery ? "Checking availability..." : submittingOrder ? "Placing your order..." : "Confirm Delivery Slot"}
+              </Button>
+            </section>
+          </div>
+        )}
       </div>
     </main>
   );

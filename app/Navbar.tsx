@@ -69,7 +69,7 @@ function PortalNavigation() {
       setSearch={setSearch}
       count={count}
       authenticated={authenticated}
-      showSearch={!(["/my-profile", "/contact-us", "/about-us", "/cart"].includes(pathname))}
+      showSearch={!(["/my-profile", "/contact-us", "/about-us", "/cart", "/orders"].includes(pathname)) && !pathname.startsWith("/order-confirmation") && !pathname.startsWith("/orders/")}
       onSearch={() => {
         const url = new URL(window.location.href);
         const query = search.trim();

@@ -8,7 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { MdOutlineEmail } from "react-icons/md";
 import { LuPhoneCall } from "react-icons/lu";
 import { FaRegUser } from "react-icons/fa";
-import { FiMessageSquare } from "react-icons/fi";
+import { FiMessageSquare, FiHash } from "react-icons/fi";
 import { TbCategory } from "react-icons/tb";
 import { IoSend } from "react-icons/io5";
 
@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/select";
 
 import { contactSchema, ContactFormData } from "./contact-schema";
+import { toast } from "react-toastify";
 
 const inquiryOptions = [
   "General Inquiry",
@@ -49,11 +50,13 @@ const ContactForm = () => {
       email: "",
       phone: "",
       inquiryType: "",
+      orderNumber: "",
       message: "",
     },
   });
 
   const messageLength = useWatch({ control, name: "message" })?.length ?? 0;
+  const inquiryType = useWatch({ control, name: "inquiryType" });
 
   const [submissionMessage, setSubmissionMessage] = useState<{
     type: "success" | "error";
@@ -64,6 +67,10 @@ const ContactForm = () => {
     setSubmissionMessage(null);
 
     try {
+      const orderNumber = data.inquiryType === "Order Support" ? data.orderNumber?.trim() : undefined;
+      if (orderNumber) {
+        await axios.get(`${process.env.NEXT_PUBLIC_API_URL}/orders/search`, { params: { orderNumber }, withCredentials: true });
+      }
       const response = await axios.post(
         `${process.env.NEXT_PUBLIC_API_URL}/contact`,
         {
@@ -71,6 +78,8 @@ const ContactForm = () => {
           email: data.email.trim(),
           subject: data.inquiryType.trim(),
           message: data.message.trim(),
+          phone: data.phone.trim(),
+          orderNumber,
         },
         { withCredentials: true },
       );
@@ -80,10 +89,8 @@ const ContactForm = () => {
       }
 
       reset();
-      setSubmissionMessage({
-        type: "success",
-        text: "Your enquiry has been submitted successfully. We'll get back to you soon!",
-      });
+      setSubmissionMessage(null);
+      toast.success("Your enquiry has been submitted successfully. We'll get back to you soon!");
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 400) {
         const validationErrors = error.response.data?.errors;
@@ -99,11 +106,11 @@ const ContactForm = () => {
             if (field) setError(field, { type: "server", message: String(issue?.message ?? "Invalid value") });
           }
         }
-        setSubmissionMessage({ type: "error", text: "Please correct the highlighted fields and try again." });
+        toast.error("Please correct the highlighted fields and try again.");
       } else if (axios.isAxiosError(error) && !error.response) {
-        setSubmissionMessage({ type: "error", text: "Unable to submit your enquiry. Please check your connection and try again." });
+        toast.error("Unable to submit your enquiry. Please check your connection and try again.");
       } else {
-        setSubmissionMessage({ type: "error", text: "Something went wrong. Please try again later." });
+        toast.error(axios.isAxiosError(error) ? error.response?.data?.message ?? "Something went wrong. Please try again later." : "Something went wrong. Please try again later.");
       }
     }
   };
@@ -300,6 +307,19 @@ const ContactForm = () => {
             </p>
           )}
         </div>
+
+        {inquiryType === "Order Support" && (
+          <div>
+            <label htmlFor="contact-orderNumber" className="mb-2 block text-sm font-semibold text-brand-charcoal">
+              Order Number <span className="text-red-500">*</span>
+            </label>
+            <div className="relative">
+              <FiHash size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-muted" />
+              <Input id="contact-orderNumber" aria-invalid={!!errors.orderNumber} {...register("orderNumber")} placeholder="Enter your order number" className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none placeholder:text-brand-charcoal/60 ${errors.orderNumber ? "border-red-400" : ""}`} />
+            </div>
+            {errors.orderNumber && <p className="mt-1.5 text-xs text-red-500">{errors.orderNumber.message}</p>}
+          </div>
+        )}
 
         {/* MESSAGE */}
 

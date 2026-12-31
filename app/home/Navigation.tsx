@@ -34,6 +34,8 @@ import { useRouter, usePathname } from "next/navigation";
 import axios from "axios";
 import { toast } from "react-toastify";
 import { formatProductDisplayName, getCatalogProducts, mapCatalogListings, isUpcoming, matchesSearchText } from "@/lib/catalog";
+import { formatDeliveryRange, formatOrderNumber } from "@/lib/deliveryDisplay";
+import { Skeleton } from "@/components/ui/skeleton";
 
 import {
   DropdownMenu,
@@ -67,7 +69,7 @@ type SearchSuggestion = {
   href: string;
 };
 
-function Orders({
+export function Orders({
   open,
   onOpenChange,
   onSignIn,
@@ -77,7 +79,7 @@ function Orders({
   onSignIn?: () => void;
 }) {
   const [orders, setOrders] = useState<
-    { id: string; orderNumber: string; status: string; finalAmount: string }[]
+    { id: string; orderNumber: string; status: string; finalAmount: string; orderItems?: { deliveryDate: string | null; deliverySlotName: string | null; deliveryStartTime: string | null; deliveryEndTime: string | null }[]; shipments?: { shipmentNumber: number; deliveryDate: string | null; deliverySlotName: string | null; deliveryStartTime: string | null; deliveryEndTime: string | null; items: { productName: string; quantity: number }[] }[] }[]
   >([]);
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -148,7 +150,7 @@ function Orders({
             >
               <p className="shop-kicker">Order number</p>
               <strong className="mt-1 block break-all text-sm">
-                {o.orderNumber}
+                {formatOrderNumber(o.orderNumber)}
               </strong>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 <span className="rounded-full bg-brand-cream px-3 py-1 text-xs font-bold text-brand-forest">
@@ -156,6 +158,17 @@ function Orders({
                 </span>
                 <span className="font-bold">&#8377;{o.finalAmount}</span>
               </div>
+              {o.shipments?.length ? (
+                <div className="mt-3 border-t border-brand-border pt-3 text-xs text-brand-muted"><p className="font-semibold text-brand-charcoal">{o.shipments.length} shipment{o.shipments.length === 1 ? "" : "s"}</p>{o.shipments.map((shipment) => <p key={`${o.id}-${shipment.shipmentNumber}`} className="mt-1">Shipment {shipment.shipmentNumber}: {shipment.deliveryDate ? new Date(shipment.deliveryDate).toLocaleDateString("en-IN", { dateStyle: "medium" }) : "Schedule pending"} · {shipment.deliverySlotName ?? "Pending"}</p>)}</div>
+              ) : o.orderItems?.some((item) => item.deliveryDate && item.deliverySlotName) && (
+                <div className="mt-3 border-t border-brand-border pt-3 text-xs text-brand-muted">
+                  {o.orderItems.filter((item) => item.deliveryDate && item.deliverySlotName).map((item, index) => (
+                    <p key={`${o.id}-delivery-${index}`}>
+                      Delivery: {new Date(item.deliveryDate as string).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" })} · {item.deliverySlotName} ({formatDeliveryRange(item.deliveryStartTime, item.deliveryEndTime)})
+                    </p>
+                  ))}
+                </div>
+              )}
             </article>
           ))}
         </div>
@@ -197,7 +210,6 @@ export function Navigation({
     desktop.addEventListener("change", close);
     return () => desktop.removeEventListener("change", close);
   }, []);
-  const [ordersOpen, setOrdersOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -324,14 +336,6 @@ export function Navigation({
     setSearch(suggestion.label);
     router.push(suggestion.href);
   }
-
-  useEffect(() => {
-    if (pathname === "/home" && new URLSearchParams(window.location.search).get("orders") === "1") {
-      const timer = window.setTimeout(() => setOrdersOpen(true), 0);
-      router.replace("/home");
-      return () => window.clearTimeout(timer);
-    }
-  }, [pathname, router]);
 
   async function visit(returnTo: string) {
     if (await requireAuthentication(router, { kind: "navigate", returnTo }))
@@ -464,7 +468,7 @@ export function Navigation({
                       className={mobileItem}
                       onClick={() => {
                         prepareNavigation();
-                        setOrdersOpen(true);
+                        void visit("/orders");
                       }}
                     >
                       <PackageCheck />
@@ -638,7 +642,7 @@ export function Navigation({
                 <button
                   aria-label="Orders"
                   className="group hidden size-11 place-items-center lg:grid"
-                  onClick={() => setOrdersOpen(true)}
+                  onClick={() => void visit("/orders")}
                 >
                   <PackageCheck
                     size={22}
@@ -779,7 +783,16 @@ export function Navigation({
                 role="listbox"
                 className="absolute inset-x-0 top-[calc(100%+0.4rem)] z-50 overflow-hidden rounded-xl border border-brand-border bg-white p-1.5 text-left shadow-lg shadow-brand-forest/10 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-150"
               >
-                {suggestionsLoading && <p className="px-3 py-3 text-sm text-brand-muted">Searching products...</p>}
+                {suggestionsLoading && (
+                  <div className="space-y-3 px-3 py-3" role="status" aria-label="Loading search suggestions">
+                    {Array.from({ length: 3 }, (_, index) => (
+                      <div className="flex items-center gap-3" key={index}>
+                        <Skeleton className="size-10 shrink-0 rounded-lg" />
+                        <div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-3 w-4/5" /><Skeleton className="h-2.5 w-2/5" /></div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {!suggestionsLoading && suggestions.map((suggestion, index) => (
                   <button
                     key={suggestion.id}
@@ -801,11 +814,6 @@ export function Navigation({
           </form>}
         </header>
       </TooltipProvider>
-      <Orders
-        open={ordersOpen}
-        onOpenChange={setOrdersOpen}
-        onSignIn={() => void visit("/home?orders=1")}
-      />
       {home && (
         <nav
           aria-label="Shopping"
@@ -831,7 +839,7 @@ export function Navigation({
             <Heart size={20} />
             Wishlist
           </button>
-          <button onClick={() => setOrdersOpen(true)}>
+          <button onClick={() => void visit("/orders")}>
             <PackageCheck size={20} />
             Orders
           </button>

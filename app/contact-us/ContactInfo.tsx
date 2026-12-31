@@ -1,15 +1,18 @@
+import type React from "react";
 import { MdOutlineEmail, MdLocationOn } from "react-icons/md";
 import { LuPhoneCall } from "react-icons/lu";
 
-const contactItems = [
+const contactItems: Array<{ label: string; value: React.ReactNode; href?: string; icon: typeof MdOutlineEmail }> = [
   {
     label: "Email",
-    value: "support@proteinbay.com",
+    value: "helloproteinbay@gmail.com",
+    href: "mailto:helloproteinbay@gmail.com",
     icon: MdOutlineEmail,
   },
   {
     label: "Phone",
-    value: "+91 xxxxxxxxxx",
+    value: "+91 9700062503",
+    href: "tel:+919700062503",
     icon: LuPhoneCall,
   },
   {
@@ -64,9 +67,7 @@ const ContactInfo = () => {
                   {item.label}
                 </p>
 
-                <p className="mt-1 text-sm font-medium leading-5 text-brand-charcoal">
-                  {item.value}
-                </p>
+                {item.href ? <a href={item.href} className="mt-1 block text-sm font-medium leading-5 text-brand-charcoal hover:text-brand-forest">{item.value}</a> : <p className="mt-1 text-sm font-medium leading-5 text-brand-charcoal">{item.value}</p>}
               </div>
             </div>
           );

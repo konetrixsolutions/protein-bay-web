@@ -75,6 +75,16 @@ const getCollection = <T,>(value: unknown): T[] => {
   return [];
 };
 
+function HomeLoadingSkeleton() {
+  return (
+    <div className="space-y-10" role="status" aria-label="Loading homepage content">
+      <div className="rounded-3xl bg-white p-6"><Skeleton className="h-3 w-28" /><Skeleton className="mt-5 h-12 w-2/3" /><Skeleton className="mt-3 h-5 w-1/2" /><Skeleton className="mt-6 h-11 w-32 rounded-full" /></div>
+      <section><Skeleton className="h-7 w-52" /><div className="mt-5 grid grid-cols-2 gap-3 min-[390px]:grid-cols-3 md:grid-cols-6 md:gap-5">{Array.from({ length: 6 }, (_, index) => <div key={index} className="rounded-2xl bg-white p-2"><Skeleton className="aspect-[5/4] w-full rounded-xl" /><Skeleton className="mx-auto mt-3 h-4 w-3/4" /></div>)}</div></section>
+      {Array.from({ length: 2 }, (_, section) => <section key={section}><Skeleton className="h-7 w-44" /><div className="mt-5 grid grid-flow-col auto-cols-[55%] gap-3 overflow-hidden sm:auto-cols-[32%] md:auto-cols-[24%] lg:auto-cols-[19%]">{Array.from({ length: 5 }, (_, index) => <div key={index} className="rounded-2xl border border-brand-border bg-white p-3"><Skeleton className="aspect-square w-full rounded-xl" /><Skeleton className="mt-3 h-5 w-4/5" /><Skeleton className="mt-2 h-4 w-1/2" /><Skeleton className="mt-4 h-10 w-full rounded-xl" /></div>)}</div></section>)}
+    </div>
+  );
+}
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 export default function Home() {
@@ -392,7 +402,7 @@ export default function Home() {
       run(() => updateCartQuantity(p, q, m)),
   };
   const notice = loading ? (
-    <Skeleton className="h-36" role="status" aria-label="Loading products" />
+    <HomeLoadingSkeleton />
   ) : catalogError ? (
     <Alert>
       {catalogError}

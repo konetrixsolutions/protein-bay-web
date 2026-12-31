@@ -28,11 +28,17 @@ export const contactSchema = z.object({
     .string()
     .min(1, "Please select an inquiry type"),
 
+  orderNumber: z.string().trim().optional(),
+
   message: z
     .string()
     .trim()
     .min(10, "Message must be at least 10 characters")
     .max(500, "Message cannot exceed 500 characters"),
+}).superRefine((value, context) => {
+  if (value.inquiryType === "Order Support" && !value.orderNumber) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["orderNumber"], message: "Order number is required for order support." });
+  }
 });
 
 export type ContactFormData = z.infer<typeof contactSchema>;

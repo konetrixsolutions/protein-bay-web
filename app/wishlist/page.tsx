@@ -6,9 +6,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { FaHeart, FaStar, FaShoppingBag } from "react-icons/fa";
-import { IoClose } from "react-icons/io5";
+import { FaHeart, FaShoppingBag } from "react-icons/fa";
+import { FiShoppingCart } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
+import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "react-toastify";
 import { ShopError } from "../ShopState";
@@ -450,7 +451,7 @@ const Wishlist = () => {
                     router.push(item.href);
                   } catch {}
                 }}
-                className="group product-tile pb-product-card cursor-pointer"
+                className="group product-tile pb-product-card h-full cursor-pointer"
               >
                 {/* Image */}
 
@@ -485,33 +486,25 @@ const Wishlist = () => {
 
                   {/* Remove */}
 
-                  <Button
-                    onClick={() => removeFromWishlist(item.id)}
-                    disabled={removingId === item.id}
-                    aria-label={"Remove " + item.name + " from wishlist"}
-                    variant="ghost"
-                    className="pb-wishlist-button absolute right-1 top-1 size-11 rounded-full bg-white p-0 text-brand-forest shadow-sm"
-                  >
-                    <IoClose size={15} />
-                  </Button>
+                  <WishlistButton active disabled={removingId === item.id} label={"Remove " + item.name + " from wishlist"} onClick={() => void removeFromWishlist(item.id)} className="absolute right-1 top-1" />
                 </div>
 
                 {/* Details */}
 
                 <div className="flex flex-1 flex-col items-start p-3 sm:p-4">
                   <Link href={item.href}>
-                    <h2 className="line-clamp-2 text-sm sm:text-base font-bold text-brand-charcoal transition-colors">
+                    <h2 className="line-clamp-2 text-base font-bold leading-snug sm:text-lg">
                       {item.name}
                     </h2>
                   </Link>
 
-                  <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
+                  <p className="mt-1 min-h-10 line-clamp-2 text-sm leading-5 text-brand-charcoal/85">
                     {item.subtitle}
                   </p>
 
                   {/* Variant */}
 
-                  <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Package sizes">
+                  <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Package sizes">
                     {item.variants.map((variant) => (
                       <button
                         key={variant.id}
@@ -526,29 +519,13 @@ const Wishlist = () => {
                     ))}
                   </div>
 
-                  {/* Rating */}
-
-                  <div className="mt-auto flex-wrap pt-3 flex items-center gap-1.5">
-                    <div className="flex items-center gap-0.5 text-brand-gold">
-                      <FaStar size={11} />
-
-                      <span className="text-xs font-semibold text-brand-muted">
-                        {item.rating.toFixed(1)}
-                      </span>
-                    </div>
-
-                    <span className="text-[11px] text-muted-foreground">
-                      ({item.reviewCount} reviews)
-                    </span>
-                  </div>
-
                   {/* Price */}
 
                   {displayItem.variantId && (
-                    <div className="mt-3 flex flex-wrap items-end gap-2">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-2">
                       <span className="text-lg font-bold text-primary">₹{item.price}</span>
                       {displayItem.mrp > displayItem.price && (
-                        <span className="text-xs text-muted-foreground line-through">
+                        <span className="text-sm text-brand-charcoal/75 line-through">
                           ₹{item.mrp}
                         </span>
                       )}
@@ -558,7 +535,7 @@ const Wishlist = () => {
                   {/* Add to Cart */}
 
                   {quantity > 0 ? (
-                    <div className="mt-4 flex h-11 w-full items-center justify-between rounded-xl border border-brand-gold/50 bg-brand-cream px-1">
+                    <div className="mt-auto flex h-11 w-full items-center justify-between rounded-xl border border-brand-gold/50 bg-brand-cream px-1">
                       <button type="button" aria-label="Decrease quantity" disabled={adding === item.id} className="grid size-10 place-items-center text-lg font-bold text-brand-forest" onClick={() => void updateCartQuantity(displayItem, quantity - 1)}>−</button>
                       <span className="min-w-8 text-center text-base font-bold text-brand-charcoal">{quantity}</span>
                       <button type="button" aria-label="Increase quantity" disabled={adding === item.id || quantity >= (selectedVariant?.stock ?? 0)} className="grid size-10 place-items-center text-lg font-bold text-brand-forest" onClick={() => void updateCartQuantity(displayItem, quantity + 1)}>+</button>
@@ -567,10 +544,10 @@ const Wishlist = () => {
                     <Button
                       disabled={!displayItem.available || adding !== null}
                       variant="gold"
-                      className="mt-4 h-11 w-full px-1"
+                      className="mt-auto h-11 w-full rounded-xl px-1 font-semibold"
                       onClick={() => handleAddToCart(displayItem)}
                     >
-                      <FaShoppingBag size={13} />
+                      <FiShoppingCart aria-hidden="true" />
                       {adding === item.id ? "Adding..." : "Add to Cart"}
                     </Button>
                   )}
