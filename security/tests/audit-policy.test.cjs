@@ -93,6 +93,77 @@ test('audit stages byte-identical complete lock outside repository without scrip
   assert.equal(JSON.parse(fs.readFileSync(path.join(plan.cwd, 'package.json'))).scripts, undefined);
   assert.equal(plan.expectedDependencies, 2);
 });
+function addBundledTree(p) {
+  const container = p.lock.packages['node_modules/prod'];
+  container.dependencies = { bundled: '1.0.0' };
+  container.bundleDependencies = ['bundled'];
+  p.lock.packages['node_modules/prod/node_modules/bundled'] = {
+    version: '1.2.3-beta.1+build.5', inBundle: true,
+    dependencies: { 'nested-bundled': '2.0.0' }, bundleDependencies: true,
+  };
+  p.lock.packages['node_modules/prod/node_modules/bundled/node_modules/nested-bundled'] = {
+    version: '2.0.0', inBundle: true,
+  };
+  p.write();
+}
+test('declared nested and transitive bundled dependencies pass and remain in audit scope', () => {
+  const p = project(); addBundledTree(p);
+  const plan = prepareAudit(p.dir);
+  try {
+    assert.equal(plan.expectedDependencies, 4);
+    const staged = JSON.parse(fs.readFileSync(path.join(plan.cwd, 'package-lock.json'), 'utf8'));
+    assert.equal(Object.keys(staged.packages).filter(key => key).length, 4);
+    assert.equal(staged.packages['node_modules/prod/node_modules/bundled'].inBundle, true);
+    assert.equal(staged.packages['node_modules/prod/node_modules/bundled/node_modules/nested-bundled'].inBundle, true);
+    assert(plan.args.includes('--package-lock-only'));
+  } finally { fs.rmSync(plan.root, { recursive: true, force: true }); }
+});
+test('transitive nested dependency inherits its verified bundle container', () => {
+  const p = project(); addBundledTree(p);
+  delete p.lock.packages['node_modules/prod/node_modules/bundled'].bundleDependencies;
+  p.write();
+  const plan = prepareAudit(p.dir);
+  try { assert.equal(plan.expectedDependencies, 4); }
+  finally { fs.rmSync(plan.root, { recursive: true, force: true }); }
+});
+test('bundle relationship failure names the sanitized affected package path', () => {
+  const p = project(); addBundledTree(p);
+  p.lock.packages['node_modules/prod'].bundleDependencies = [];
+  p.write();
+  assert.throws(() => prepareAudit(p.dir), /Lockfile bundle relationship invalid: node_modules\/prod\/node_modules\/bundled/);
+  const script = path.resolve(__dirname, '../scripts/audit-policy.cjs');
+  const result = spawnSync(process.execPath, [script], { cwd: p.dir, encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /FAILED: Lockfile bundle relationship invalid: node_modules\/prod\/node_modules\/bundled; no clean result inferred\./);
+});
+test('orphan bundled dependency is rejected', () => {
+  const p = project();
+  p.lock.packages['node_modules/orphan'] = { version: '1.0.0', inBundle: true };
+  p.write();
+  assert.throws(() => prepareAudit(p.dir), /Lockfile bundle container unverifiable: node_modules\/orphan/);
+});
+test('bundled dependency requires a valid semantic version', () => {
+  const p = project(); addBundledTree(p);
+  p.lock.packages['node_modules/prod/node_modules/bundled'].version = '1.02.3';
+  p.write();
+  assert.throws(() => prepareAudit(p.dir), /Lockfile bundled package metadata invalid: node_modules\/prod\/node_modules\/bundled/);
+});
+test('bundle container must retain public registry and integrity metadata', () => {
+  const p = project(); addBundledTree(p);
+  delete p.lock.packages['node_modules/prod'].integrity;
+  p.write();
+  assert.throws(() => prepareAudit(p.dir), /Lockfile package metadata invalid: node_modules\/prod/);
+});
+test('malformed bundled package path is rejected without echoing unsafe path text', () => {
+  const p = project();
+  p.lock.packages['node_modules/prod/node_modules/../sensitive-value'] = { version: '1.0.0', inBundle: true };
+  p.write();
+  const script = path.resolve(__dirname, '../scripts/audit-policy.cjs');
+  const result = spawnSync(process.execPath, [script], { cwd: p.dir, encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Lockfile package path invalid: \[invalid-package-path\]/);
+  assert.doesNotMatch(result.stderr, /sensitive-value/);
+});
 const hostile = {
   NPM_CONFIG_REGISTRY: 'https://example.invalid', npm_config_omit: 'dev', NPM_CONFIG_AUDIT: 'false', NPM_CONFIG_WORKSPACE: 'subset',
   NPM_CONFIG_STRICT_SSL: 'false', NPM_CONFIG_PROXY: 'http://example.invalid', NPM_CONFIG_USERCONFIG: '/hostile', NPM_CONFIG_GLOBALCONFIG: '/hostile',
