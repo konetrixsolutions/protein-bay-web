@@ -11,6 +11,19 @@ function safePackageName(name) {
     : '[invalid-package-name]';
 }
 
+function safeLockPath(value) {
+  if (value === '[root]') return value;
+  if (typeof value !== 'string') return '[invalid-package-path]';
+  const packageName = '(?:@[A-Za-z0-9._-]+/[A-Za-z0-9._-]{1,214}|[A-Za-z0-9._-]{1,214})';
+  return new RegExp(`^node_modules/${packageName}(?:/node_modules/${packageName})*$`).test(value) && value.length <= 256
+    ? value
+    : '[invalid-package-path]';
+}
+
+function lockFailure(category, key) {
+  throw new Error(`Lockfile ${category}: ${safeLockPath(key)}`);
+}
+
 function evaluate(report, exitCode, expectedDependencies) {
   if (![0, 1].includes(exitCode) || !report || typeof report !== 'object' || Object.hasOwn(report, 'error') || report.auditReportVersion !== 2) {
     throw new Error('Audit execution or response failed');
@@ -55,32 +68,96 @@ function evaluate(report, exitCode, expectedDependencies) {
 
 function prepareAudit(projectDir = process.cwd(), inherited = process.env) {
   const pkg = JSON.parse(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8'));
-  const lock = JSON.parse(fs.readFileSync(path.join(projectDir, 'package-lock.json'), 'utf8'));
-  if (pkg.workspaces !== undefined || lock.packages?.['']?.workspaces !== undefined) throw new Error('Workspaces require a separately reviewed audit scope');
-  if (lock.lockfileVersion !== 3 || !lock.packages || !lock.packages[''] || Object.keys(lock.packages).length < 2) throw new Error('Missing/unsupported/incomplete dependency lock');
+  let lock;
+  try { lock = JSON.parse(fs.readFileSync(path.join(projectDir, 'package-lock.json'), 'utf8')); }
+  catch { lockFailure('JSON invalid', '[root]'); }
+  if (pkg.workspaces !== undefined || lock.packages?.['']?.workspaces !== undefined) lockFailure('workspaces unsupported', '[root]');
+  if (lock.lockfileVersion !== 3 || !lock.packages || !lock.packages[''] || Object.keys(lock.packages).length < 2) lockFailure('root or lockfile incomplete', '[root]');
   const declarations = ['dependencies', 'devDependencies', 'optionalDependencies'];
   function normalized(value) {
     if (value === undefined) return '{}';
-    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.values(value).some(v => typeof v !== 'string')) throw new Error('Invalid manifest declarations');
+    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.values(value).some(v => typeof v !== 'string')) lockFailure('manifest declarations invalid', '[root]');
     return JSON.stringify(Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))));
   }
-  for (const kind of declarations) if (normalized(pkg[kind]) !== normalized(lock.packages[''][kind])) throw new Error('Manifest and lock declarations differ');
+  for (const kind of declarations) if (normalized(pkg[kind]) !== normalized(lock.packages[''][kind])) lockFailure(`manifest and lock ${kind} differ`, '[root]');
   function resolveDependency(from, name) {
-    if (!/^(?:@[\w.-]+\/)?[\w.-]+$/.test(name)) throw new Error('Invalid dependency name');
+    if (!/^(?:@[\w.-]+\/)?[\w.-]+$/.test(name)) lockFailure(`dependency name invalid: ${safePackageName(name)}`, from || '[root]');
     let parent = from;
     while (true) {
       const key = (parent ? parent + '/' : '') + 'node_modules/' + name;
       if (Object.hasOwn(lock.packages, key)) return;
-      if (!parent) throw new Error('Dependency missing from lock');
+      if (!parent) lockFailure(`dependency missing: ${safePackageName(name)}`, from || '[root]');
       const next = path.posix.dirname(parent);
       parent = next === '.' ? '' : next;
     }
   }
+  function packageSegments(key) {
+    if (typeof key !== 'string' || !key.startsWith('node_modules/') || key.includes('\\') || key.split('/').some(part => part === '.' || part === '..' || !part)) {
+      lockFailure('package path invalid', key);
+    }
+    const segments = key.split('/node_modules/');
+    if (!segments[0].startsWith('node_modules/')) lockFailure('package path invalid', key);
+    segments[0] = segments[0].slice('node_modules/'.length);
+    if (segments.some(name => !/^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}$/.test(name))) lockFailure('package path invalid', key);
+    return segments;
+  }
+  function validVersion(value) {
+    if (typeof value !== 'string') return false;
+    const match = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(value);
+    if (!match) return false;
+    return !match[4] || match[4].split('.').every(part => !/^[0-9]+$/.test(part) || part === '0' || !part.startsWith('0'));
+  }
+  function validateRegistryArtifact(value, key) {
+    if (value.link || typeof value.version !== 'string' || !value.version || typeof value.integrity !== 'string' || !/^sha(?:256|384|512)-[A-Za-z0-9+/=]+$/.test(value.integrity)) {
+      lockFailure('package metadata invalid', key);
+    }
+    let resolved;
+    try { resolved = new URL(value.resolved); }
+    catch { lockFailure('registry URL invalid', key); }
+    if (resolved.protocol !== 'https:' || resolved.hostname !== 'registry.npmjs.org' || resolved.username || resolved.password || resolved.search || resolved.hash) {
+      lockFailure('registry URL rejected', key);
+    }
+  }
+  function bundleParent(key) {
+    const marker = key.lastIndexOf('/node_modules/');
+    if (marker < 0) return { parentKey: '', childName: key.slice('node_modules/'.length) };
+    return { parentKey: key.slice(0, marker), childName: key.slice(marker + '/node_modules/'.length) };
+  }
+  function declaresDependency(parent, childName) {
+    return ['dependencies', 'devDependencies', 'optionalDependencies'].some(kind => Object.hasOwn(parent[kind] || {}, childName));
+  }
+  function listsBundledDependency(parent, childName) {
+    const declarationsForBundle = parent.bundleDependencies ?? parent.bundledDependencies;
+    if (declarationsForBundle === true) return true;
+    if (!Array.isArray(declarationsForBundle) || declarationsForBundle.some(name => typeof name !== 'string' || !/^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}$/.test(name))) return false;
+    return declarationsForBundle.includes(childName);
+  }
+  // npm marks nested descendants inBundle through their containing bundle. Walk that chain to the ordinary registry tarball that anchors its contents.
+  function validateBundleChain(key) {
+    let bundledKey = key;
+    while (true) {
+      const { parentKey, childName } = bundleParent(bundledKey);
+      if (!parentKey) lockFailure('bundle container unverifiable', bundledKey);
+      const parent = lock.packages[parentKey];
+      if (!parent || !declaresDependency(parent, childName)) lockFailure('bundle relationship invalid', bundledKey);
+      if (parent.inBundle === true) {
+        bundledKey = parentKey;
+        continue;
+      }
+      if (!listsBundledDependency(parent, childName)) lockFailure('bundle relationship invalid', bundledKey);
+      validateRegistryArtifact(parent, parentKey);
+      return;
+    }
+  }
   for (const [key, value] of Object.entries(lock.packages)) {
     if (key) {
-      if (!key.startsWith('node_modules/') || key.split('/').some(part => ['..', '.'].includes(part)) || value.link || typeof value.version !== 'string' || typeof value.integrity !== 'string' || !/^sha(?:256|384|512)-[A-Za-z0-9+/=]+$/.test(value.integrity)) throw new Error('Unsupported linked or incomplete lock entry');
-      const resolved = new URL(value.resolved);
-      if (resolved.protocol !== 'https:' || resolved.hostname !== 'registry.npmjs.org' || resolved.username || resolved.password || resolved.search || resolved.hash) throw new Error('Only complete public npm-registry locks are approved');
+      if (!value || typeof value !== 'object' || Array.isArray(value)) lockFailure('package metadata invalid', key);
+      packageSegments(key);
+      if (value.inBundle !== undefined && value.inBundle !== true) lockFailure('bundle marker invalid', key);
+      if (value.inBundle === true) {
+        if (!validVersion(value.version) || value.link || value.resolved !== undefined || value.integrity !== undefined) lockFailure('bundled package metadata invalid', key);
+        validateBundleChain(key);
+      } else validateRegistryArtifact(value, key);
     }
     for (const kind of ['dependencies', 'optionalDependencies']) for (const name of Object.keys(value[kind] || {})) resolveDependency(key, name);
     if (!key) for (const kind of ['devDependencies', 'optionalDependencies']) for (const name of Object.keys(value[kind] || {})) resolveDependency('', name);
@@ -164,8 +241,10 @@ if (require.main === module) {
       'Invalid advisory', 'Inconsistent audit counts',
       'Audit exit status contradicts response', 'Invalid fixture JSON',
     ]);
+    const safePath = '(?:\\[root\\]|\\[invalid-package-path\\]|node_modules/(?:@[A-Za-z0-9._-]+/[A-Za-z0-9._-]{1,214}|[A-Za-z0-9._-]{1,214})(?:/node_modules/(?:@[A-Za-z0-9._-]+/[A-Za-z0-9._-]{1,214}|[A-Za-z0-9._-]{1,214}))*)';
+    const lockDiagnostic = new RegExp(`^Lockfile (?:JSON invalid|workspaces unsupported|root or lockfile incomplete|manifest declarations invalid|manifest and lock (?:dependencies|devDependencies|optionalDependencies) differ|dependency name invalid: \\[invalid-package-name\\]|dependency missing: (?:\\[invalid-package-name\\]|(?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]{1,214})|package path invalid|package metadata invalid|registry URL invalid|registry URL rejected|bundle marker invalid|bundled package metadata invalid|bundle container unverifiable|bundle relationship invalid): ${safePath}$`).test(error?.message || '');
     const detailed = /^(?:Aggregate severity mismatch for (?:\[[^\]]+\]|(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}): aggregate (?:info|low|moderate|high|critical), advisory (?:info|low|moderate|high|critical)|Unresolved transitive vulnerability reference: (?:\[[^\]]+\]|(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}) -> (?:\[[^\]]+\]|(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214})|Invalid advisory for (?:\[[^\]]+\]|(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}))$/.test(error?.message || '');
-    const message = known.has(error?.message) || detailed ? error.message : 'Lockfile validation or audit response validation failed';
+    const message = known.has(error?.message) || detailed || lockDiagnostic ? error.message : 'Lockfile validation or audit response validation failed';
     console.error(`FAILED: ${message}; no clean result inferred.`);
     process.exitCode = 2;
   }
