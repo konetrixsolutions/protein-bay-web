@@ -17,6 +17,15 @@ import {
   type ProductCardData,
 } from "@/lib/catalog";
 
+const imageBaseUrl = process.env.NEXT_PUBLIC_IMAGE_BASE_URL || "https://cdn-dev.proteinbay.in";
+const imageHost = (() => {
+  try {
+    return new URL(imageBaseUrl).hostname;
+  } catch {
+    return "cdn-dev.proteinbay.in";
+  }
+})();
+
 export function Photo({ src, sizes }: { src?: string; sizes: string }) {
   const [broken, setBroken] = useState<string>();
   if (
@@ -24,7 +33,14 @@ export function Photo({ src, sizes }: { src?: string; sizes: string }) {
     broken === src ||
     !(
       /^\/images\/[a-z0-9_-]+\/[a-z0-9_-]+\.jpg$/i.test(src) ||
-      /^https:\/\/cdn-dev\.proteinbay\.in\/(products|categories)\//.test(src)
+      (() => {
+        try {
+          const imageUrl = new URL(src);
+          return imageUrl.protocol === "https:" && imageUrl.hostname === imageHost && /^\/(products|categories)\//.test(imageUrl.pathname);
+        } catch {
+          return false;
+        }
+      })()
     )
   )
     return (

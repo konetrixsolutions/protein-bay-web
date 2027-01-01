@@ -1,5 +1,6 @@
 import axios, { type AxiosRequestConfig } from "axios";
 import { toast } from "react-toastify";
+import { isAuthenticationEndpoint, isProtectedEndpoint } from "./authEndpoints";
 
 const AUTH_SESSION_KEY = "proteinbay-authenticated";
 const PENDING_AUTH_ACTION_KEY = "proteinbay-pending-auth-action";
@@ -75,12 +76,6 @@ export const refreshAuthSession = async (): Promise<boolean> => {
     });
   return refreshPromise;
 };
-
-const isAuthenticationEndpoint = (url?: string) =>
-  Boolean(url && /\/auth\/(customer|admin|exists|refresh|logout|profile)/.test(url));
-
-const isProtectedEndpoint = (url?: string) =>
-  Boolean(url && /\/(address|cart|wishlist|orders|referrals)(\/|$)/.test(url));
 
 const installRefreshInterceptor = () => {
   if (interceptorInstalled) return;
