@@ -141,6 +141,56 @@ test('Semgrep treats timeout and scan errors as fatal even when marked warning',
   assert.equal(checked.fatalErrors[0].category, 'Scan timeout');
 });
 
+test('Semgrep 1.187.0 tagged partial-parsing errors are normalized and fatal', () => {
+  const root = path.resolve(temp());
+  const checked = validateReport({
+    ...report(['app/page.tsx']),
+    errors: [{
+      type: ['PartialParsing', [{ path: 'app/page.tsx', start: { line: 23 } }]],
+      level: 'warn',
+      code: 42,
+      message: 'safe generic scanner diagnostic; sensitive source excerpt must not appear in diagnostics',
+      path: 'app/page.tsx',
+    }],
+  }, ['app/page.tsx'], root);
+  assert.deepEqual(checked.fatalErrors, [{
+    category: 'PartialParsing', code: 42, severity: 'warning', path: 'app/page.tsx', line: undefined, fatal: true,
+  }]);
+  assert.equal(JSON.stringify(checked).includes('sensitive source excerpt'), false);
+});
+
+test('Semgrep string and object tagged error types retain safe labels and codes', () => {
+  const checked = validateReport({
+    ...report(['app/page.tsx']),
+    errors: [
+      { type: 'SemgrepWarning', severity: 'warn', code: 7, message: 'general warning' },
+      { type: { 'Syntax error': ['private excerpt'] }, severity: 'warn', code: 'E_PARSE', message: 'parse diagnostic' },
+    ],
+  }, ['app/page.tsx'], temp());
+  assert.deepEqual(checked.warnings, [{
+    category: 'SemgrepWarning', code: 7, severity: 'warning', path: '[unknown]', line: undefined, fatal: false,
+  }]);
+  assert.deepEqual(checked.fatalErrors, [{
+    category: 'Syntax error', code: 'E_PARSE', severity: 'warning', path: '[unknown]', line: undefined, fatal: true,
+  }]);
+  assert.equal(JSON.stringify(checked).includes('private excerpt'), false);
+});
+
+test('unknown scan-affecting errors remain fatal with sanitized metadata', () => {
+  const checked = validateReport({
+    ...report(['app/page.tsx']),
+    errors: [{
+      type: 'OpaqueScannerFailure', level: 'warn', code: 93,
+      message: 'scanner initialization failed; sensitive detail must not be emitted',
+      path: 'app/page.tsx',
+    }],
+  }, ['app/page.tsx'], temp());
+  assert.deepEqual(checked.fatalErrors, [{
+    category: 'OpaqueScannerFailure', code: 93, severity: 'warning', path: 'app/page.tsx', line: undefined, fatal: true,
+  }]);
+  assert.equal(JSON.stringify(checked).includes('sensitive detail'), false);
+});
+
 test('Semgrep rejects malformed JSON report structure', () => {
   assert.throws(() => validateReport({ results: [], paths: { scanned: [] } }, [], temp()), /Invalid Semgrep JSON schema/);
 });

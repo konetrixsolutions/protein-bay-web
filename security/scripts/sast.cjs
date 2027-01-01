@@ -35,22 +35,40 @@ function safeLabel(value, fallback = 'unspecified') {
   return label || fallback;
 }
 
+function errorTypeLabel(value) {
+  if (typeof value === 'string') return safeLabel(value, 'scanner-error');
+  // Semgrep 1.187.0 encodes parameterized variants as ["Variant", payload].
+  // Keep only the tagged constructor; payloads may contain source excerpts.
+  if (Array.isArray(value) && typeof value[0] === 'string') return safeLabel(value[0], 'scanner-error');
+  // Accept object-tagged variants from compatible JSON encoders without
+  // serializing their values into diagnostics.
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const keys = Object.keys(value);
+    if (keys.length === 1) return safeLabel(keys[0], 'scanner-error');
+  }
+  return 'scanner-error';
+}
+
 function scannerErrorInfo(root, error) {
   if (!error || typeof error !== 'object' || Array.isArray(error)) {
     return { category: 'invalid-error-record', severity: 'unknown', path: '[unknown]', line: undefined, fatal: true };
   }
   const location = error.location && typeof error.location === 'object' ? error.location : {};
   const start = error.start || location.start || {};
-  const category = safeLabel(error.type || error.error_type || error.code, 'scanner-error');
+  const normalizedType = errorTypeLabel(error.error_type ?? error.type);
+  const category = normalizedType !== 'scanner-error' ? normalizedType : safeLabel(error.code, 'scanner-error');
   const severityValue = String(error.severity || error.level || '').toLowerCase();
   const severity = ({ warn: 'warning', error: 'error', info: 'info' })[severityValue] || severityValue;
   const pathValue = error.path || location.path;
   const line = Number.isSafeInteger(start.line) && start.line > 0 ? start.line : undefined;
-  const scanAffecting = /parse|syntax|lexical|error|fail|timeout|timed out|out of memory|permission|unreadable|could not scan|unable to scan/i.test(category)
+  const scanAffecting = /parse|parsing|syntax|lexical|error|fail|timeout|timed out|out of memory|permission|unreadable|could not scan|unable to scan/i.test(category)
     || (typeof error.message === 'string' && /parse|syntax|lexical|error|fail|timeout|timed out|out of memory|permission|unreadable|could not scan|unable to scan/i.test(error.message));
   const fatal = scanAffecting || !['warning', 'info'].includes(severity);
   return {
     category,
+    ...(Number.isSafeInteger(error.code) || (typeof error.code === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(error.code))
+      ? { code: error.code }
+      : {}),
     severity: ['error', 'warning', 'info'].includes(severity) ? severity : 'unknown',
     path: relativeReportPath(root, pathValue) || (pathValue ? '[outside-worktree]' : '[unknown]'),
     line,
