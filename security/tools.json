@@ -2,7 +2,7 @@
   "node": "24.16.0",
   "npm": "11.13.0",
   "python": "3.12.12",
-  "semgrep": "1.187.0",
+  "semgrep": "1.190.0",
   "actions": {
     "actions/checkout": { "version": "v4.3.1", "sha": "34e114876b0b11c390a56381ad16ebd13914f8d5" },
     "actions/setup-node": { "version": "v4.4.0", "sha": "49933ea5288caeca8642d1e84afbd3f7d6820020" }
