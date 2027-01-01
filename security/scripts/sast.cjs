@@ -37,7 +37,7 @@ function safeLabel(value, fallback = 'unspecified') {
 
 function errorTypeLabel(value) {
   if (typeof value === 'string') return safeLabel(value, 'scanner-error');
-  // Semgrep 1.187.0 encodes parameterized variants as ["Variant", payload].
+  // Semgrep CLI encodes parameterized variants as ["Variant", payload].
   // Keep only the tagged constructor; payloads may contain source excerpts.
   if (Array.isArray(value) && typeof value[0] === 'string') return safeLabel(value[0], 'scanner-error');
   // Accept object-tagged variants from compatible JSON encoders without
@@ -47,6 +47,33 @@ function errorTypeLabel(value) {
     if (keys.length === 1) return safeLabel(keys[0], 'scanner-error');
   }
   return 'scanner-error';
+}
+
+function partialParsingLocations(root, typeValue, fallbackPath) {
+  let locations;
+  if (Array.isArray(typeValue) && typeValue[0] === 'PartialParsing') {
+    locations = typeValue[1];
+  } else if (typeValue && typeof typeValue === 'object' && !Array.isArray(typeValue)
+    && Object.hasOwn(typeValue, 'PartialParsing')) {
+    locations = typeValue.PartialParsing;
+  }
+  if (!Array.isArray(locations)) return [];
+  const position = value => value && Number.isSafeInteger(value.line) && value.line > 0
+    && Number.isSafeInteger(value.col) && value.col > 0
+    ? { line: value.line, column: value.col }
+    : null;
+  return locations.flatMap(location => {
+    if (!location || typeof location !== 'object' || Array.isArray(location)) return [];
+    const start = position(location.start);
+    const end = position(location.end);
+    if (!start || !end) return [];
+    const pathValue = location.path || fallbackPath;
+    return [{
+      path: relativeReportPath(root, pathValue) || (pathValue ? '[outside-worktree]' : '[unknown]'),
+      start,
+      end,
+    }];
+  });
 }
 
 function scannerErrorInfo(root, error) {
@@ -61,6 +88,9 @@ function scannerErrorInfo(root, error) {
   const severity = ({ warn: 'warning', error: 'error', info: 'info' })[severityValue] || severityValue;
   const pathValue = error.path || location.path;
   const line = Number.isSafeInteger(start.line) && start.line > 0 ? start.line : undefined;
+  const parseLocations = normalizedType === 'PartialParsing'
+    ? partialParsingLocations(root, error.error_type ?? error.type, pathValue)
+    : [];
   const scanAffecting = /parse|parsing|syntax|lexical|error|fail|timeout|timed out|out of memory|permission|unreadable|could not scan|unable to scan/i.test(category)
     || (typeof error.message === 'string' && /parse|syntax|lexical|error|fail|timeout|timed out|out of memory|permission|unreadable|could not scan|unable to scan/i.test(error.message));
   const fatal = scanAffecting || !['warning', 'info'].includes(severity);
@@ -72,6 +102,7 @@ function scannerErrorInfo(root, error) {
     severity: ['error', 'warning', 'info'].includes(severity) ? severity : 'unknown',
     path: relativeReportPath(root, pathValue) || (pathValue ? '[outside-worktree]' : '[unknown]'),
     line,
+    ...(parseLocations.length ? { locations: parseLocations } : {}),
     fatal,
   };
 }

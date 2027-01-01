@@ -15,7 +15,7 @@ function scan(code, args = []) {
 test('safe React fixture passes', () => {
   const code = [
     'const apiUrl = process.env.NEXT_PUBLIC_API_URL;',
-    'const element = <div>{apiUrl}</div>; ',
+    'const element = <div>Safe & secure {apiUrl}</div>;',
     'console.log("event");',
   ].join('\n');
   assert.equal(scan(code).status, 0);
@@ -23,6 +23,7 @@ test('safe React fixture passes', () => {
 
 const unsafeCases = [
   ['frontend-literal-credential', 'const apiSecret = "synthetic-value";'],
+  ['frontend-public-secret-environment', 'const apiSecret = process.env.NEXT_PUBLIC_API_SECRET;'],
   ['frontend-dangerously-set-inner-html', 'const view = <div dangerouslySetInnerHTML={{ __html: content }} />;'],
   ['frontend-unsanitized-html-sink', 'element.innerHTML = untrustedContent;'],
   ['frontend-unsafe-dynamic-url', 'window.location.href = destination;'],
@@ -141,12 +142,17 @@ test('Semgrep treats timeout and scan errors as fatal even when marked warning',
   assert.equal(checked.fatalErrors[0].category, 'Scan timeout');
 });
 
-test('Semgrep 1.187.0 tagged partial-parsing errors are normalized and fatal', () => {
+test('Semgrep tagged partial-parsing errors expose sanitized ranges and remain fatal', () => {
   const root = path.resolve(temp());
   const checked = validateReport({
     ...report(['app/page.tsx']),
     errors: [{
-      type: ['PartialParsing', [{ path: 'app/page.tsx', start: { line: 23 } }]],
+      type: ['PartialParsing', [{
+        path: 'app/page.tsx',
+        start: { line: 23, col: 18, offset: 500 },
+        end: { line: 23, col: 19, offset: 501 },
+        content: 'private source excerpt must not be logged',
+      }]],
       level: 'warn',
       code: 42,
       message: 'safe generic scanner diagnostic; sensitive source excerpt must not appear in diagnostics',
@@ -154,8 +160,15 @@ test('Semgrep 1.187.0 tagged partial-parsing errors are normalized and fatal', (
     }],
   }, ['app/page.tsx'], root);
   assert.deepEqual(checked.fatalErrors, [{
-    category: 'PartialParsing', code: 42, severity: 'warning', path: 'app/page.tsx', line: undefined, fatal: true,
+    category: 'PartialParsing', code: 42, severity: 'warning', path: 'app/page.tsx', line: undefined,
+    locations: [{
+      path: 'app/page.tsx',
+      start: { line: 23, column: 18 },
+      end: { line: 23, column: 19 },
+    }],
+    fatal: true,
   }]);
+  assert.equal(JSON.stringify(checked).includes('private source excerpt'), false);
   assert.equal(JSON.stringify(checked).includes('sensitive source excerpt'), false);
 });
 

@@ -30,7 +30,7 @@
       "sha256": "90383917cb56752588299099b260a963b1c36010614975cf408d8805f1b34b62"
     },
     "security/scripts/sast.cjs": {
-      "sha256": "ddc50eb26b87ad29993928d5c07e87db12d689b815ee598e9069974c89446179"
+      "sha256": "fe2e5a8e0504b731f9cf0ca9387eed075a4c84a214f8b42ffe5870ab65a76873"
     },
     "security/scripts/secret-scan.cjs": {
       "sha256": "93255362c99be0169bf95ece02ec640d954c896f8f3f1c834088241544aa4b8e"
@@ -42,10 +42,10 @@
       "sha256": "b809a3153d7523dba9be7b77e557de9fc1da7776fe14c934adb1ae75fa2e68d8"
     },
     "security/semgrep-requirements.in": {
-      "sha256": "baa583186535707998957cb9c6eeac812139f2cb205562ba8e4c6138054e7689"
+      "sha256": "5e48327e56e2ea63b7d5af8173303a4c058d960c44d37ce09aaa9d401ccc388c"
     },
     "security/semgrep-requirements.txt": {
-      "sha256": "87bff57cf7aad53a6c0eb42ccbd549633364e7d6e9a2b581b9987ee4f0088592"
+      "sha256": "00369ed08a11933d28391eb2bb0a25914770496f73fb5eaa0cb3333621030abb"
     },
     "security/semgrep/security.yml": {
       "sha256": "9aca57f880d42688972d689b9b7c237b7363ad900b20874512bc3551abec716a"
@@ -63,7 +63,7 @@
       "sha256": "1200e25ac68a428fbf22f852578c0cd6209dbd9d1500dc4d76e89a73eeb874bb"
     },
     "security/tests/sast.test.cjs": {
-      "sha256": "86b30143c0374287e7adad8894e20a756bc0f6097b3b4c3023070450f55404a5"
+      "sha256": "7ac0b7a8c4b0d2d8e5aee7732f8a0f193455454226731806d1baad01ad427a04"
     },
     "security/tests/secret-scan.test.cjs": {
       "sha256": "55c08bd0b6612c060b6c78be0d92d9bf7202dbca76bfced8650437dff0c163e3"
@@ -72,7 +72,7 @@
       "sha256": "3271be28cac7f977ea8e32a731ec33d366fcbc03840f1ff21c0ec71601174b77"
     },
     "security/tools.json": {
-      "sha256": "da4fe8df42a9b6203d231d361b32220b6d38190277acf4c7f48d87447b16e8f6"
+      "sha256": "8935fe4b910c2988281adc2d7fe47b1032afb5b1aa48b74484001595b270c315"
     }
   }
 }
