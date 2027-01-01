@@ -15,7 +15,7 @@
       "sha256": "329edcfef4ae180103a7143c0ad47b9938d33b8d866edf2bcc37df3704987142"
     },
     "security/scripts/audit-policy.cjs": {
-      "sha256": "fe922028f2371145754b4d8370475e73f4301e4cb5d226f522360ee95a8b03ae"
+      "sha256": "37c234868859a374d89aea68e3a31609bce53936ba92cbde3714471b92dd9c9d"
     },
     "security/scripts/gate.cjs": {
       "sha256": "a000d090ed3ed0fc0613d18f1944ae0b655f44ad0893f472d1164c65b5ab33b4"
@@ -30,7 +30,7 @@
       "sha256": "90383917cb56752588299099b260a963b1c36010614975cf408d8805f1b34b62"
     },
     "security/scripts/sast.cjs": {
-      "sha256": "4a296946e2d188da58887ca90d283a8265b975514c0bef602842af6d2ce484f3"
+      "sha256": "1f8887081fd27822a7cb7b2d0482866e8411ce04e98c4245624f89ee8b68b47a"
     },
     "security/scripts/secret-scan.cjs": {
       "sha256": "93255362c99be0169bf95ece02ec640d954c896f8f3f1c834088241544aa4b8e"
@@ -51,7 +51,7 @@
       "sha256": "9aca57f880d42688972d689b9b7c237b7363ad900b20874512bc3551abec716a"
     },
     "security/tests/audit-policy.test.cjs": {
-      "sha256": "ea757a015145628182ac1d309bb34479a1c86a9c41fbed334e286988e2c7ac95"
+      "sha256": "c2ab90ba9e4b4d87c2e66d021e461384ad0b70ca17e1a32ac5eca532e4a31768"
     },
     "security/tests/gate.test.cjs": {
       "sha256": "70655c7f5188cb037255fe246b26989de97ece840e7b0eeffaec47178c75983c"
@@ -63,7 +63,7 @@
       "sha256": "1200e25ac68a428fbf22f852578c0cd6209dbd9d1500dc4d76e89a73eeb874bb"
     },
     "security/tests/sast.test.cjs": {
-      "sha256": "435babe4acf3f3a425b6971ed41abe1f2bef81170cdfa636b15a376b540468cd"
+      "sha256": "9644e41023934afec915b70fa5aa467c5203fe85faaa8fabe79ebb93a9df7ea1"
     },
     "security/tests/secret-scan.test.cjs": {
       "sha256": "55c08bd0b6612c060b6c78be0d92d9bf7202dbca76bfced8650437dff0c163e3"

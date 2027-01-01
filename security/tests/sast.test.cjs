@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { temp, node } = require('./helpers.cjs');
-const { discoverTargets } = require('../scripts/sast.cjs');
+const { discoverTargets, validateReport, scannerArgs } = require('../scripts/sast.cjs');
 
 function scan(code, args = []) {
   const dir = temp();
@@ -70,6 +70,79 @@ test('source discovery includes application directories and excludes build outpu
     'components/ui/Button.tsx',
     'lib/api.ts',
   ]);
+});
+
+test('Semgrep arguments request skipped-path coverage metadata and preserve strict rules', () => {
+  const args = scannerArgs('/repo/security.yml', ['app/page.tsx', 'lib/api.js']);
+  assert(args.includes('--verbose'));
+  assert(args.includes('--strict'));
+  assert(args.includes('--error'));
+  assert(args.includes('--disable-nosem'));
+  assert(args.includes('--no-git-ignore'));
+  assert.deepEqual(args.slice(-2), ['./app/page.tsx', './lib/api.js']);
+});
+
+function report(scanned, options = {}) {
+  return {
+    results: [],
+    errors: [],
+    paths: { scanned, ...(options.skipped === undefined ? {} : { skipped: options.skipped }) },
+  };
+}
+
+test('Semgrep accepts Linux relative and absolute scanned paths', () => {
+  const root = path.resolve(temp());
+  const targets = ['app/page.tsx', 'lib/api.js'];
+  const checked = validateReport(report(['./app/page.tsx', path.join(root, 'lib', 'api.js')]), targets, root);
+  assert.deepEqual(checked.coverage.missingSourceFiles, []);
+  assert.deepEqual(checked.coverage.unexpectedScannedPaths, []);
+  assert.equal(checked.coverage.actualScannedSourceFiles, 2);
+  assert.deepEqual(checked.fatalErrors, []);
+});
+
+test('Semgrep reports exact missing and unexpected coverage paths', () => {
+  const checked = validateReport(report(['app/page.tsx', 'extra.js']), ['app/page.tsx', 'lib/api.ts'], temp());
+  assert.deepEqual(checked.coverage.missingSourceFiles, ['lib/api.ts']);
+  assert.deepEqual(checked.coverage.unexpectedScannedPaths, ['extra.js']);
+});
+
+test('Semgrep preserves skipped-file reasons for coverage diagnostics', () => {
+  const checked = validateReport(report(['lib/api.ts'], {
+    skipped: [{ path: 'app/page.tsx', reason: 'unsupported-extension', rule_id: 'frontend-rule' }],
+  }), ['app/page.tsx', 'lib/api.ts'], temp());
+  assert.equal(checked.coverage.expectedSourceFiles, 2);
+  assert.equal(checked.coverage.actualScannedSourceFiles, 1);
+  assert.deepEqual(checked.coverage.missingSourceFiles, ['app/page.tsx']);
+  assert.deepEqual(checked.coverage.skippedFiles, [{ path: 'app/page.tsx', reason: 'unsupported-extension', rule: 'frontend-rule' }]);
+});
+
+test('Semgrep separates non-blocking warnings from scan-affecting parse errors', () => {
+  const root = path.resolve(temp());
+  const checked = validateReport({
+    ...report(['app/page.tsx']),
+    errors: [
+      { type: 'Informational warning', severity: 'warning', path: 'app/page.tsx', message: 'not emitted' },
+      { type: 'Parse error', severity: 'warning', path: 'app/page.tsx', start: { line: 17 }, message: 'private source must not be emitted' },
+    ],
+  }, ['app/page.tsx'], root);
+  assert.deepEqual(checked.warnings.map(item => item.category), ['Informational warning']);
+  assert.deepEqual(checked.fatalErrors, [{
+    category: 'Parse error', severity: 'warning', path: 'app/page.tsx', line: 17, fatal: true,
+  }]);
+  assert.equal(JSON.stringify(checked).includes('private source'), false);
+});
+
+test('Semgrep treats timeout and scan errors as fatal even when marked warning', () => {
+  const checked = validateReport({
+    ...report(['app/page.tsx']),
+    errors: [{ type: 'Scan timeout', severity: 'warning', path: 'app/page.tsx', message: 'timed out' }],
+  }, ['app/page.tsx'], temp());
+  assert.equal(checked.fatalErrors.length, 1);
+  assert.equal(checked.fatalErrors[0].category, 'Scan timeout');
+});
+
+test('Semgrep rejects malformed JSON report structure', () => {
+  assert.throws(() => validateReport({ results: [], paths: { scanned: [] } }, [], temp()), /Invalid Semgrep JSON schema/);
 });
 
 test('inline nosem cannot silence a blocking rule', () => {

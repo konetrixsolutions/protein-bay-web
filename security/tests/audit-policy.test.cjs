@@ -39,8 +39,43 @@ test('missing dependency scope fails', () => { const p = payload(); delete p.met
 test('unexpected dependency total fails', () => assert.throws(() => evaluate(payload(), 0, 205)));
 test('unknown severity counter fails', () => { const p = payload(); p.metadata.vulnerabilities.hidden = 1; assert.equal(run(p, 0).status, 2); });
 test('null advisory fails', () => { const p = payload('high'); p.vulnerabilities['synthetic-package'].via = [null]; assert.equal(run(p, 1).status, 2); });
-test('advisory cannot hide higher severity', () => { const p = payload('low'); p.vulnerabilities['synthetic-package'].via[0].severity = 'critical'; assert.equal(run(p, 0).status, 2); });
-test('unresolved inherited advisory fails', () => { const p = payload('high'); p.vulnerabilities['synthetic-package'].via = ['absent']; assert.equal(run(p, 1).status, 2); });
+test('advisory cannot exceed package aggregate severity and reports both safely', () => {
+  const p = payload('low');
+  p.vulnerabilities['synthetic-package'].via[0].severity = 'critical';
+  const result = run(p, 0);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /synthetic-package: aggregate low, advisory critical/);
+});
+test('unresolved transitive reference fails with safe package names', () => {
+  const p = payload('high');
+  p.vulnerabilities['synthetic-package'].via = ['absent'];
+  const result = run(p, 1);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /synthetic-package -> absent/);
+});
+
+test('multiple direct advisories with mixed severity use the package aggregate', () => {
+  const p = payload('high');
+  p.vulnerabilities['synthetic-package'].via = [
+    { severity: 'moderate', title: 'Moderate advisory', url: 'https://example.invalid/moderate' },
+    { severity: 'high', title: 'High advisory', url: 'https://example.invalid/high' },
+  ];
+  assert.equal(evaluate(p, 1, 1).block, true);
+});
+
+test('transitive references resolve without comparing dependency aggregate severity', () => {
+  const p = payload('moderate');
+  p.vulnerabilities['synthetic-package'].via = ['transitive-dependency'];
+  p.vulnerabilities['transitive-dependency'] = {
+    severity: 'critical',
+    via: [{ severity: 'critical', title: 'Critical dependency advisory', url: 'https://example.invalid/critical' }],
+    range: '*',
+  };
+  p.metadata.vulnerabilities.critical = 1;
+  p.metadata.vulnerabilities.total = 2;
+  p.metadata.dependencies.total = 2;
+  assert.equal(evaluate(p, 1, 2).block, true);
+});
 
 function project() {
   const dir = temp();

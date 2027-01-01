@@ -20,6 +20,125 @@ function discoverTargets(root, listedFiles) {
   return targets.sort();
 }
 
+function relativeReportPath(root, value) {
+  if (typeof value !== 'string' || !value) return null;
+  const normalized = value.replaceAll('\\', '/');
+  const absolute = path.isAbsolute(value) ? path.resolve(value) : path.resolve(root, normalized);
+  const relative = path.relative(path.resolve(root), absolute).replaceAll('\\', '/');
+  if (!relative || relative === '..' || relative.startsWith('../') || path.isAbsolute(relative)) return null;
+  return relative;
+}
+
+function safeLabel(value, fallback = 'unspecified') {
+  if (typeof value !== 'string' || !value) return fallback;
+  const label = value.replace(/[^A-Za-z0-9_. -]/g, '_').slice(0, 100).trim();
+  return label || fallback;
+}
+
+function scannerErrorInfo(root, error) {
+  if (!error || typeof error !== 'object' || Array.isArray(error)) {
+    return { category: 'invalid-error-record', severity: 'unknown', path: '[unknown]', line: undefined, fatal: true };
+  }
+  const location = error.location && typeof error.location === 'object' ? error.location : {};
+  const start = error.start || location.start || {};
+  const category = safeLabel(error.type || error.error_type || error.code, 'scanner-error');
+  const severityValue = String(error.severity || error.level || '').toLowerCase();
+  const severity = ({ warn: 'warning', error: 'error', info: 'info' })[severityValue] || severityValue;
+  const pathValue = error.path || location.path;
+  const line = Number.isSafeInteger(start.line) && start.line > 0 ? start.line : undefined;
+  const scanAffecting = /parse|syntax|lexical|error|fail|timeout|timed out|out of memory|permission|unreadable|could not scan|unable to scan/i.test(category)
+    || (typeof error.message === 'string' && /parse|syntax|lexical|error|fail|timeout|timed out|out of memory|permission|unreadable|could not scan|unable to scan/i.test(error.message));
+  const fatal = scanAffecting || !['warning', 'info'].includes(severity);
+  return {
+    category,
+    severity: ['error', 'warning', 'info'].includes(severity) ? severity : 'unknown',
+    path: relativeReportPath(root, pathValue) || (pathValue ? '[outside-worktree]' : '[unknown]'),
+    line,
+    fatal,
+  };
+}
+
+function skippedInfo(root, skipped) {
+  if (typeof skipped === 'string') {
+    return { path: relativeReportPath(root, skipped) || '[outside-worktree]', reason: 'unspecified', rule: undefined };
+  }
+  if (!skipped || typeof skipped !== 'object' || Array.isArray(skipped) || typeof skipped.path !== 'string') {
+    throw new Error('Invalid Semgrep skipped-path record');
+  }
+  return {
+    path: relativeReportPath(root, skipped.path) || '[outside-worktree]',
+    reason: safeLabel(skipped.reason, 'unspecified'),
+    rule: skipped.rule_id === undefined ? undefined : safeLabel(skipped.rule_id),
+  };
+}
+
+function validateReport(report, targets, root) {
+  if (!report || typeof report !== 'object' || Array.isArray(report)
+    || !Array.isArray(report.results) || !Array.isArray(report.errors)
+    || !report.paths || typeof report.paths !== 'object' || Array.isArray(report.paths)
+    || !Array.isArray(report.paths.scanned)
+    || (report.paths.skipped !== undefined && !Array.isArray(report.paths.skipped))) {
+    throw new Error('Invalid Semgrep JSON schema');
+  }
+
+  const expected = new Set(targets);
+  const scanned = [];
+  const invalidScanned = [];
+  for (const value of report.paths.scanned) {
+    const relative = relativeReportPath(root, value);
+    if (relative === null) invalidScanned.push('[outside-worktree-or-invalid-path]');
+    else scanned.push(relative);
+  }
+  const actual = new Set(scanned);
+  const missing = [...expected].filter(file => !actual.has(file)).sort();
+  const unexpected = [...actual].filter(file => !expected.has(file)).sort();
+  unexpected.push(...invalidScanned);
+  const skipped = (report.paths.skipped || []).map(item => skippedInfo(root, item));
+  const errors = report.errors.map(item => scannerErrorInfo(root, item));
+  const coverage = {
+    expectedSourceFiles: expected.size,
+    actualScannedSourceFiles: report.paths.scanned.length,
+    uniqueScannedSourceFiles: actual.size,
+    missingSourceFiles: missing,
+    unexpectedScannedPaths: unexpected,
+    skippedFiles: skipped,
+  };
+  const fatalErrors = errors.filter(item => item.fatal);
+  const warnings = errors.filter(item => !item.fatal);
+  return { coverage, fatalErrors, warnings };
+}
+
+function emitValidation(result) {
+  if (result.warnings.length) {
+    for (const warning of result.warnings) console.log(JSON.stringify({ scanner: 'semgrep', diagnostic: 'non-blocking-warning', ...warning }));
+  }
+  console.log(JSON.stringify({ scanner: 'semgrep', diagnostic: 'coverage', ...result.coverage }));
+  if (result.fatalErrors.length) {
+    console.error(JSON.stringify({ scanner: 'semgrep', failure: 'parsing-or-scanner-errors', errors: result.fatalErrors }));
+    throw new Error('Semgrep reported scan-affecting errors');
+  }
+  if (result.coverage.missingSourceFiles.length || result.coverage.unexpectedScannedPaths.length || result.coverage.skippedFiles.length
+    || result.coverage.uniqueScannedSourceFiles !== result.coverage.actualScannedSourceFiles) {
+    throw new Error('Semgrep source coverage mismatch');
+  }
+}
+
+function scannerArgs(config, targets) {
+  return [
+    'scan',
+    '--config', config,
+    '--json',
+    '--strict',
+    '--error',
+    '--metrics=off',
+    '--disable-version-check',
+    '--disable-nosem',
+    '--no-git-ignore',
+    '--verbose',
+    ...targets.map(file => './' + file),
+  ];
+}
+
 function main() {
   const fixture = process.argv[2] === '--fixture';
   const root = fixture ? path.resolve(process.argv[3]) : process.cwd();
@@ -48,18 +167,7 @@ function main() {
   const config = fixture && configIndex >= 0
     ? path.resolve(process.argv[configIndex + 1])
     : path.resolve('security/semgrep/security.yml');
-  const result = spawnSync(process.env.SEMGREP_BIN || 'semgrep', [
-    'scan',
-    '--config', config,
-    '--json',
-    '--strict',
-    '--error',
-    '--metrics=off',
-    '--disable-version-check',
-    '--disable-nosem',
-    '--no-git-ignore',
-    ...targets.map(file => './' + file),
-  ], {
+  const result = spawnSync(process.env.SEMGREP_BIN || 'semgrep', scannerArgs(config, targets), {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
@@ -71,17 +179,12 @@ function main() {
     },
   });
   if (result.error) throw new Error(result.error.code === 'ENOENT' ? 'Semgrep executable not found' : result.error.code === 'ETIMEDOUT' ? 'Semgrep execution timed out' : 'Semgrep execution failed');
-  if (![0, 1].includes(result.status)) throw new Error('Semgrep execution failed');
   let report;
   try { report = JSON.parse(result.stdout); }
   catch { throw new Error('Invalid Semgrep JSON output'); }
-  if (!Array.isArray(report.results) || !Array.isArray(report.errors) || report.errors.length || !Array.isArray(report.paths?.scanned) || !report.paths.scanned.length) {
-    throw new Error('Incomplete Semgrep coverage or scanner parsing error');
-  }
-  const scanned = new Set(report.paths.scanned.map(file =>
-    path.relative(root, path.resolve(root, file)).replaceAll('\\', '/')
-  ));
-  if (targets.some(file => !scanned.has(file))) throw new Error('Incomplete Semgrep source coverage');
+  const validation = validateReport(report, targets, root);
+  emitValidation(validation);
+  if (![0, 1].includes(result.status)) throw new Error(`Semgrep exited with unexpected status ${result.status}`);
   for (const finding of report.results) {
     console.log(JSON.stringify({
       scanner: 'semgrep',
@@ -92,7 +195,6 @@ function main() {
     }));
   }
   if ((result.status === 1) !== (report.results.length > 0)) throw new Error('Inconsistent Semgrep status');
-  console.log(`Semgrep coverage: ${targets.length} frontend source files evaluated.`);
   console.log(`Semgrep: ${report.results.length} blocking findings.`);
   return report.results.length ? 1 : 0;
 }
@@ -103,12 +205,17 @@ if (require.main === module) {
     const known = new Set([
       'Unsafe source path', 'No intended frontend source files', 'Git executable not found',
       'Git source enumeration failed', 'Semgrep executable not found', 'Semgrep execution timed out',
-      'Semgrep execution failed', 'Invalid Semgrep JSON output',
-      'Incomplete Semgrep coverage or scanner parsing error', 'Incomplete Semgrep source coverage',
+      'Semgrep execution failed', 'Invalid Semgrep JSON output', 'Invalid Semgrep JSON schema',
+      'Invalid Semgrep skipped-path record', 'Semgrep reported scan-affecting errors',
+      'Semgrep source coverage mismatch',
     ]);
-    const message = known.has(error?.message) ? error.message : 'Semgrep rule or source validation failed';
+    const message = known.has(error?.message)
+      ? error.message
+      : error?.message?.startsWith('Semgrep exited with unexpected status ')
+        ? error.message
+        : 'Semgrep report validation failed';
     console.error(`FAILED: ${message}; no clean result inferred.`);
     process.exitCode = 2;
   }
 }
-module.exports = { discoverTargets };
+module.exports = { discoverTargets, validateReport, scannerArgs };

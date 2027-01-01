@@ -5,6 +5,12 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const severities = ['info', 'low', 'moderate', 'high', 'critical'];
 
+function safePackageName(name) {
+  return typeof name === 'string' && /^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}$/.test(name)
+    ? name
+    : '[invalid-package-name]';
+}
+
 function evaluate(report, exitCode, expectedDependencies) {
   if (![0, 1].includes(exitCode) || !report || typeof report !== 'object' || Object.hasOwn(report, 'error') || report.auditReportVersion !== 2) {
     throw new Error('Audit execution or response failed');
@@ -21,9 +27,22 @@ function evaluate(report, exitCode, expectedDependencies) {
   for (const [name, vulnerability] of Object.entries(report.vulnerabilities)) {
     if (!name || !vulnerability || !severities.includes(vulnerability.severity) || !Array.isArray(vulnerability.via) || !vulnerability.via.length) throw new Error('Invalid vulnerability record');
     for (const advisory of vulnerability.via) {
-      const severity = typeof advisory === 'string' ? report.vulnerabilities[advisory]?.severity : advisory?.severity;
-      if (!severities.includes(severity) || severities.indexOf(severity) > severities.indexOf(vulnerability.severity)) throw new Error('Inconsistent advisory severity');
-      if (typeof advisory !== 'string' && (!advisory || typeof advisory.title !== 'string' || typeof advisory.url !== 'string')) throw new Error('Invalid advisory');
+      if (typeof advisory === 'string') {
+        const dependency = report.vulnerabilities[advisory];
+        if (!dependency || !severities.includes(dependency.severity)) {
+          throw new Error(`Unresolved transitive vulnerability reference: ${safePackageName(name)} -> ${safePackageName(advisory)}`);
+        }
+        // npm serializes metavulnerability `via` entries as dependency names.
+        // The referenced dependency's aggregate severity is not an advisory
+        // severity for this package and must not be compared with this record.
+        continue;
+      }
+      if (!advisory || typeof advisory !== 'object' || Array.isArray(advisory) || !severities.includes(advisory.severity) || typeof advisory.title !== 'string' || typeof advisory.url !== 'string') {
+        throw new Error(`Invalid advisory for ${safePackageName(name)}`);
+      }
+      if (severities.indexOf(advisory.severity) > severities.indexOf(vulnerability.severity)) {
+        throw new Error(`Aggregate severity mismatch for ${safePackageName(name)}: aggregate ${vulnerability.severity}, advisory ${advisory.severity}`);
+      }
     }
     actual[vulnerability.severity]++;
   }
@@ -142,10 +161,11 @@ if (require.main === module) {
       'npm registry request failed or returned no audit JSON', 'npm registry audit request failed', 'Invalid npm audit JSON',
       'Audit execution or response failed', 'Invalid audit schema', 'Audit scope mismatch',
       'Unknown severity counter', 'Invalid severity counts', 'Invalid vulnerability record',
-      'Inconsistent advisory severity', 'Invalid advisory', 'Inconsistent audit counts',
+      'Invalid advisory', 'Inconsistent audit counts',
       'Audit exit status contradicts response', 'Invalid fixture JSON',
     ]);
-    const message = known.has(error?.message) ? error.message : 'Lockfile validation or audit response validation failed';
+    const detailed = /^(?:Aggregate severity mismatch for (?:\[[^\]]+\]|(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}): aggregate (?:info|low|moderate|high|critical), advisory (?:info|low|moderate|high|critical)|Unresolved transitive vulnerability reference: (?:\[[^\]]+\]|(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}) -> (?:\[[^\]]+\]|(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214})|Invalid advisory for (?:\[[^\]]+\]|(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]{1,214}))$/.test(error?.message || '');
+    const message = known.has(error?.message) || detailed ? error.message : 'Lockfile validation or audit response validation failed';
     console.error(`FAILED: ${message}; no clean result inferred.`);
     process.exitCode = 2;
   }
