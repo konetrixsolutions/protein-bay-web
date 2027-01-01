@@ -1,0 +1,113 @@
+rules:
+  - id: frontend-literal-credential
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Literal credential or signing secret; use injected configuration and rotate exposed values.
+    patterns:
+      - pattern-either:
+          - pattern: "const $KEY = \"$VALUE\""
+          - pattern: "let $KEY = \"$VALUE\""
+          - pattern: "var $KEY = \"$VALUE\""
+          - pattern: '{ ..., $KEY: "$VALUE", ... }'
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i).*(password|secret|api_?key|access_?token|private_?key|client_?secret).*
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: .+
+
+  - id: frontend-dangerously-set-inner-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: dangerouslySetInnerHTML can introduce XSS; render escaped React content or use reviewed sanitization.
+    pattern-regex: 'dangerouslySetInnerHTML\s*='
+
+  - id: frontend-unsanitized-html-sink
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Unreviewed HTML sink may introduce XSS.
+    pattern-either:
+      - pattern: "$EL.innerHTML = $VALUE"
+      - pattern: "$EL.outerHTML = $VALUE"
+      - pattern: "document.write($VALUE)"
+      - pattern: "document.writeln($VALUE)"
+
+  - id: frontend-unsafe-dynamic-url
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Untrusted dynamic navigation or link URL may enable open redirect or javascript protocol handling."
+    pattern-either:
+      - pattern: "window.location.href = $VALUE"
+      - pattern: "window.location.assign($VALUE)"
+      - pattern: "window.location.replace($VALUE)"
+      - pattern: "window.open($VALUE, ...)"
+      - pattern: "router.push($VALUE)"
+
+  - id: frontend-javascript-protocol
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "javascript URLs are unsafe; reject protocol-relative and script-capable URLs."
+    pattern-regex: 'javascript\s*:'
+
+  - id: frontend-sensitive-browser-storage
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Browser storage is unsuitable for secrets or bearer credentials; preserve the backend session contract.
+    patterns:
+      - pattern-either:
+          - pattern: "localStorage.setItem($KEY, $VALUE)"
+          - pattern: "sessionStorage.setItem($KEY, $VALUE)"
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i).*(auth|token|secret|credential|jwt|password|session).*
+
+  - id: frontend-sensitive-log
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Credential or token logging can expose sensitive session data.
+    pattern-either:
+      - pattern: "console.$METHOD($...BEFORE, $OBJ.password, $...AFTER)"
+      - pattern: "console.$METHOD($...BEFORE, $OBJ.token, $...AFTER)"
+      - pattern: "console.$METHOD($...BEFORE, $OBJ.accessToken, $...AFTER)"
+      - pattern: "console.$METHOD($...BEFORE, $OBJ.authorization, $...AFTER)"
+
+  - id: frontend-dynamic-code
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Dynamic code execution is prohibited.
+    pattern-either:
+      - pattern: "eval(...)"
+      - pattern: "new Function(...)"
+      - pattern: "$VM.runInNewContext(...)"
+      - pattern: "$VM.runInThisContext(...)"
+
+  - id: frontend-weak-cryptography
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Insecure cryptography; use reviewed modern primitives.
+    pattern-either:
+      - pattern: "$CRYPTO.createHash(\"md5\", ...)"
+      - pattern: "$CRYPTO.createHash(\"sha1\", ...)"
+      - pattern: "$CRYPTO.createCipher(...)"
+      - pattern: "$CRYPTO.pseudoRandomBytes(...)"
+
+  - id: frontend-disabled-tls-validation
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: TLS certificate verification must remain enabled.
+    pattern-either:
+      - pattern: "new $HTTPS.Agent({ ..., rejectUnauthorized: false, ... })"
+      - pattern: "process.env.NODE_TLS_REJECT_UNAUTHORIZED = \"0\""
+
+  - id: frontend-public-secret-environment
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: NEXT_PUBLIC_* variables are exposed to browsers and must not contain secrets.
+    patterns:
+      - pattern: "const $KEY = process.env.$ENV"
+      - metavariable-regex:
+          metavariable: $ENV
+          regex: NEXT_PUBLIC_.*
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: (?i).*(password|secret|private_?key|access_?token|api_?secret|client_?secret).*
