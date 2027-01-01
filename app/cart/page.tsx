@@ -1280,16 +1280,20 @@ const Cart = () => {
                   return (
                     <div className="rounded-2xl border border-brand-border bg-brand-cream/50 p-4" key={item.variantId}>
                       <p className="font-semibold text-brand-charcoal">{item.productName} <span className="text-xs font-normal text-brand-muted">× {item.quantity}</span></p>
-                      <select
-                        value={selected ? `${selected.date}|${selected.slotId}` : ""}
-                        onChange={(event) => {
-                          const [date, slotId] = event.target.value.split("|");
+                      <Select
+                        value={selected ? `${selected.date}|${selected.slotId}` : undefined}
+                        onValueChange={(value) => {
+                          const [date, slotId] = value.split("|");
                           setDeliverySelections((current) => ({ ...current, [item.variantId]: { date, slotId } }));
                         }}
-                        className="mt-3 h-11 w-full rounded-xl border border-brand-border bg-white px-3 text-sm text-brand-charcoal outline-none focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20"
                       >
-                        {(item.alternativeSlots ?? item.eligibleSlots).map((slot) => <option key={`${slot.date}|${slot.slotId}`} value={`${slot.date}|${slot.slotId}`}>{slot.date} · {slot.slotName} ({formatDeliveryRange(slot.startTime, slot.endTime)})</option>)}
-                      </select>
+                        <SelectTrigger className="h-11 w-full rounded-xl border-brand-border bg-white px-3 text-sm text-brand-charcoal focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20">
+                          <SelectValue placeholder="Choose an alternative slot" />
+                        </SelectTrigger>
+                        <SelectContent position="popper" align="start">
+                        {(item.alternativeSlots ?? item.eligibleSlots).map((slot) => <SelectItem key={`${slot.date}|${slot.slotId}`} value={`${slot.date}|${slot.slotId}`}>{slot.date} · {slot.slotName} ({formatDeliveryRange(slot.startTime, slot.endTime)})</SelectItem>)}
+                        </SelectContent>
+                      </Select>
                     </div>
                   );
                 })}

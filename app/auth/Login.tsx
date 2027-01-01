@@ -309,20 +309,20 @@ export default function Login({ mode = "login" }: { mode?: "login" | "signup" })
   };
 
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-[#fffaf1] text-brand-charcoal">
+    <div className="customer-login-page relative min-h-dvh overflow-hidden bg-[#fffaf1] text-brand-charcoal">
       <Script id="msg91-otp-widget" src="https://verify.msg91.com/otp-provider.js" strategy="afterInteractive" onReady={initializeWidget} onError={() => setError("Could not load OTP verification. Check your connection and refresh.")} />
       <Image src="/images/Golden Chocolate Chip Cookies and Oats.png" alt="" fill priority sizes="100vw" className="pointer-events-none absolute inset-0 z-0 object-cover object-center" />
       <div className="pointer-events-none absolute inset-0 z-0 bg-[#fffaf1]/25" />
       <main className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[1600px] items-center justify-center px-4 py-8 sm:px-8 lg:px-12">
-        <div className="grid w-full items-center gap-8 lg:grid-cols-[1fr_minmax(390px,500px)] lg:gap-12 xl:gap-20">
+        <div className="grid min-w-0 w-full items-center gap-8 lg:grid-cols-[1fr_minmax(390px,500px)] lg:gap-12 xl:gap-20">
           <section className="hidden min-w-0 -translate-y-14 px-4 lg:block xl:-translate-y-16 xl:px-10">
             <p className="mb-5 flex items-center gap-3 text-lg font-bold tracking-[0.12em] text-brand-gold-hover"><span className="h-0.5 w-9 bg-brand-gold-hover" />WELCOME TO PROTEINBAY</p>
             <h1 className="max-w-none text-4xl font-extrabold leading-tight tracking-tight text-brand-forest xl:text-5xl">Beyond Protein. Better Nutrition.</h1>
             <p className="mt-6 max-w-xl text-2xl font-medium leading-snug text-brand-muted">Discover wholesome, protein-rich foods crafted to nourish your everyday lifestyle.</p>
           </section>
-          <section className="w-full rounded-[2rem] border border-brand-border/80 bg-white/90 p-5 shadow-[0_16px_45px_rgba(76,58,31,0.12)] backdrop-blur-sm sm:p-8 lg:p-9">
+          <section className="min-w-0 w-[calc(100vw-2rem)] max-w-full overflow-hidden rounded-[2rem] border border-brand-border/80 bg-white/90 p-5 shadow-[0_16px_45px_rgba(76,58,31,0.12)] backdrop-blur-sm sm:w-full sm:p-8 lg:p-9" style={{ width: "min(100%, calc(100vw - 2rem))", maxWidth: "calc(100vw - 2rem)" }}>
             <Link href="/home" aria-label="Protein Bay home" className="mx-auto mb-8 block w-fit"><Image src="/images/protein-bay-logo.jpeg" alt="Protein Bay" width={300} height={113} priority className="h-auto w-[230px] max-w-full mix-blend-multiply sm:w-[300px]" /></Link>
-            <div className="text-center lg:hidden"><h1 className="text-3xl font-extrabold tracking-tight text-brand-forest">Welcome to ProteinBay</h1><p className="mt-2 text-sm leading-5 text-brand-muted">Sign in or create an account to continue your healthy snacking journey.</p></div>
+            <div className="text-center lg:hidden"><h1 className="max-w-full break-words text-3xl font-extrabold tracking-tight text-brand-forest">Welcome to ProteinBay</h1><p className="mt-2 max-w-full break-words text-sm leading-5 text-brand-muted">Sign in or create an account to continue your healthy snacking journey.</p></div>
             <div className="mt-2 grid grid-cols-2 rounded-full border-2 border-brand-border/60 bg-brand-cream/60 p-1">
               <button type="button" onClick={() => changeMode("login")} className={`min-h-12 rounded-full px-3 text-base font-semibold transition-colors ${!isSignup ? "bg-brand-forest text-white" : "text-brand-forest"}`}>Sign in</button>
               <button type="button" onClick={() => changeMode("signup")} className={`min-h-12 rounded-full px-3 text-base font-semibold transition-colors ${isSignup ? "bg-brand-forest text-white" : "text-brand-forest"}`}>Create Account</button>

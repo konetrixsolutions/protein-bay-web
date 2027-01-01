@@ -135,6 +135,30 @@ input[aria-label="Search by Order ID"] {
   opacity: 1;
 }
 
+@media (max-width: 1023px) {
+  .protein-toast-container.Toastify__toast-container {
+    left: 0.75rem;
+    right: auto;
+    width: calc(100vw - 1.5rem) !important;
+  }
+
+  .protein-toast-container .Toastify__toast {
+    width: 100%;
+    margin-inline: 0;
+  }
+
+  .customer-login-page main > div,
+  .customer-login-page main > div > section {
+    min-width: 0;
+    width: calc(100vw - 2rem) !important;
+    max-width: calc(100vw - 2rem) !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .customer-login-page main > div > section { width: 100%; max-width: 500px; }
+}
+
 .protein-location-marker {
   background: transparent;
   border: 0;
