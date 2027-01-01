@@ -25,7 +25,11 @@ for (const level of levels) test(`dependency policy for ${level}`, () => {
 test('registry error is not clean', () => assert.equal(run({ error: { code: 'EAI_AGAIN' } }, 1).status, 2));
 test('even empty error field fails', () => assert.equal(run({ ...payload(), error: null }, 0).status, 2));
 test('execution failure is not clean', () => assert.equal(run(payload(), 2).status, 2));
-test('invalid JSON fails', () => assert.equal(run('{', 0).status, 2));
+test('invalid JSON fails with safe diagnostic', () => {
+  const result = run('{', 0);
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Invalid fixture JSON/);
+});
 test('missing counts fails', () => assert.equal(run({ auditReportVersion: 2, vulnerabilities: {} }, 0).status, 2));
 test('negative counts fail', () => { const p = payload(); p.metadata.vulnerabilities.low = -1; assert.equal(run(p, 0).status, 2); });
 test('metadata cannot hide High record', () => { const p = payload('high'); p.metadata.vulnerabilities.high = 0; p.metadata.vulnerabilities.total = 0; assert.equal(run(p, 0).status, 2); });

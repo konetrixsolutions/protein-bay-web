@@ -245,7 +245,11 @@ jobs:
             'tests',
           ];
           try {
-            const results = JSON.parse(process.env.VALATION_NEEDS || '');
+            const raw = process.env.PROTEINBAY_VALIDATION_NEEDS;
+            if (!raw) throw new Error('missing gate environment variable');
+            let results;
+            try { results = JSON.parse(raw); }
+            catch { throw new Error('invalid gate JSON'); }
             if (!results || typeof results !== 'object' || Array.isArray(results)) throw new Error();
             const ids = Object.keys(results).sort();
             if (JSON.stringify(ids) !== JSON.stringify([...required].sort())) throw new Error();
@@ -253,7 +257,8 @@ jobs:
             if (failed.length) throw new Error('Failed jobs: ' + failed.join(', '));
             console.log('ProteinBay frontend validation gate: all mandatory jobs succeeded.');
           } catch (error) {
-            console.error('ProteinBay frontend validation gate FAILED: ' + (error.message || 'invalid dependency result'));
+            const message = error && typeof error.message === 'string' ? error.message : 'invalid dependency result';
+            console.error('ProteinBay frontend validation gate FAILED: ' + message);
             process.exitCode = 1;
           }
           GATE

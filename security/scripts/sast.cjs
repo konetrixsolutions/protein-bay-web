@@ -39,7 +39,8 @@ function main() {
       cwd: root,
       encoding: 'utf8',
     });
-    if (git.error || git.status !== 0) throw new Error('Source enumeration failed');
+    if (git.error) throw new Error(git.error.code === 'ENOENT' ? 'Git executable not found' : 'Git source enumeration failed');
+    if (git.status !== 0) throw new Error('Git source enumeration failed');
     listed = git.stdout.split('\0').filter(Boolean);
   }
   const targets = discoverTargets(root, listed);
@@ -69,15 +70,18 @@ function main() {
       SEMGREP_ENABLE_VERSION_CHECK: '0',
     },
   });
-  if (result.error || ![0, 1].includes(result.status)) throw new Error('Scanner failed');
-  const report = JSON.parse(result.stdout);
+  if (result.error) throw new Error(result.error.code === 'ENOENT' ? 'Semgrep executable not found' : result.error.code === 'ETIMEDOUT' ? 'Semgrep execution timed out' : 'Semgrep execution failed');
+  if (![0, 1].includes(result.status)) throw new Error('Semgrep execution failed');
+  let report;
+  try { report = JSON.parse(result.stdout); }
+  catch { throw new Error('Invalid Semgrep JSON output'); }
   if (!Array.isArray(report.results) || !Array.isArray(report.errors) || report.errors.length || !Array.isArray(report.paths?.scanned) || !report.paths.scanned.length) {
-    throw new Error('Invalid Semgrep output');
+    throw new Error('Incomplete Semgrep coverage or scanner parsing error');
   }
   const scanned = new Set(report.paths.scanned.map(file =>
     path.relative(root, path.resolve(root, file)).replaceAll('\\', '/')
   ));
-  if (targets.some(file => !scanned.has(file))) throw new Error('Incomplete source coverage');
+  if (targets.some(file => !scanned.has(file))) throw new Error('Incomplete Semgrep source coverage');
   for (const finding of report.results) {
     console.log(JSON.stringify({
       scanner: 'semgrep',
@@ -95,6 +99,16 @@ function main() {
 
 if (require.main === module) {
   try { process.exitCode = main(); }
-  catch { console.error('FAILED: Semgrep execution, rules, source inventory or coverage; no clean result inferred.'); process.exitCode = 2; }
+  catch (error) {
+    const known = new Set([
+      'Unsafe source path', 'No intended frontend source files', 'Git executable not found',
+      'Git source enumeration failed', 'Semgrep executable not found', 'Semgrep execution timed out',
+      'Semgrep execution failed', 'Invalid Semgrep JSON output',
+      'Incomplete Semgrep coverage or scanner parsing error', 'Incomplete Semgrep source coverage',
+    ]);
+    const message = known.has(error?.message) ? error.message : 'Semgrep rule or source validation failed';
+    console.error(`FAILED: ${message}; no clean result inferred.`);
+    process.exitCode = 2;
+  }
 }
 module.exports = { discoverTargets };

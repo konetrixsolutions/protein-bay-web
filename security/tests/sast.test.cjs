@@ -49,12 +49,13 @@ test('invalid Semgrep rule fails', () => {
 });
 
 test('Semgrep execution error fails closed', () => {
-  assert.equal(
-    node('security/scripts/sast.cjs', ['--fixture', temp()], {
-      SEMGREP_BIN: path.join(temp(), 'not-installed'),
-    }).status,
-    2,
-  );
+  const dir = temp();
+  fs.writeFileSync(path.join(dir, 'fixture.tsx'), 'const value = 1;');
+  const result = node('security/scripts/sast.cjs', ['--fixture', dir], {
+    SEMGREP_BIN: path.join(temp(), 'not-installed'),
+  });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Semgrep executable not found/);
 });
 
 test('source discovery includes application directories and excludes build output', () => {

@@ -3,7 +3,7 @@
   "notice": "PR-editable frontend review inventory; not an independent trust anchor or a secret-scan exception. Update only with trusted review.",
   "files": {
     ".github/workflows/pr-validation.yml": {
-      "sha256": "a7be19de9238d1f04321308f0964d01189d916e64ce0aaa4297094df9c44d7bf"
+      "sha256": "a0235f628152d0b8d4812ae78f40a3e61044de75a54db4b60d8a1c543ca3a911"
     },
     ".gitleaks.toml": {
       "sha256": "285fe432af2b11e8bc5c2a2b4f37e73bf256dd27a47675c12e69f706234812d2"
@@ -15,7 +15,7 @@
       "sha256": "329edcfef4ae180103a7143c0ad47b9938d33b8d866edf2bcc37df3704987142"
     },
     "security/scripts/audit-policy.cjs": {
-      "sha256": "5a01e16ceef6356b05d70af8abeb5fb6390908c04ee5570867e5393193dc7310"
+      "sha256": "fe922028f2371145754b4d8370475e73f4301e4cb5d226f522360ee95a8b03ae"
     },
     "security/scripts/gate.cjs": {
       "sha256": "a000d090ed3ed0fc0613d18f1944ae0b655f44ad0893f472d1164c65b5ab33b4"
@@ -30,7 +30,7 @@
       "sha256": "90383917cb56752588299099b260a963b1c36010614975cf408d8805f1b34b62"
     },
     "security/scripts/sast.cjs": {
-      "sha256": "7a5479c2255de04e78fa2c26ca633abb068a95e4118e7da16127f22471f98d0f"
+      "sha256": "4a296946e2d188da58887ca90d283a8265b975514c0bef602842af6d2ce484f3"
     },
     "security/scripts/secret-scan.cjs": {
       "sha256": "93255362c99be0169bf95ece02ec640d954c896f8f3f1c834088241544aa4b8e"
@@ -51,10 +51,10 @@
       "sha256": "9aca57f880d42688972d689b9b7c237b7363ad900b20874512bc3551abec716a"
     },
     "security/tests/audit-policy.test.cjs": {
-      "sha256": "1f18a1a0f53bd9d14436d09dc4136115b3a83f43532c7d49533acec1c3952bde"
+      "sha256": "ea757a015145628182ac1d309bb34479a1c86a9c41fbed334e286988e2c7ac95"
     },
     "security/tests/gate.test.cjs": {
-      "sha256": "cee140f3666f7f73d6748e0a1838b9f2a3b476dac22921595f7676f25b347562"
+      "sha256": "70655c7f5188cb037255fe246b26989de97ece840e7b0eeffaec47178c75983c"
     },
     "security/tests/helpers.cjs": {
       "sha256": "65a2c24be865d05d281e6a2709362286f6239a2fd54f2fed33e39459e9a18051"
@@ -63,7 +63,7 @@
       "sha256": "1200e25ac68a428fbf22f852578c0cd6209dbd9d1500dc4d76e89a73eeb874bb"
     },
     "security/tests/sast.test.cjs": {
-      "sha256": "fe5d7b097a828640a73da4c1720e19aed1ccc2c75679cc918050ea46012ca553"
+      "sha256": "435babe4acf3f3a425b6971ed41abe1f2bef81170cdfa636b15a376b540468cd"
     },
     "security/tests/secret-scan.test.cjs": {
       "sha256": "55c08bd0b6612c060b6c78be0d92d9bf7202dbca76bfced8650437dff0c163e3"

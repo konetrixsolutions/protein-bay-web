@@ -84,7 +84,7 @@ function prepareAudit(projectDir = process.cwd(), inherited = process.env) {
   for (const key of Object.keys(inherited)) if (/^(?:PATH|SystemRoot|WINDIR|COMSPEC|PATHEXT)$/i.test(key)) env[key] = inherited[key];
   Object.assign(env, { HOME: root, USERPROFILE: root, TMP: root, TEMP: root, TMPDIR: root, CI: 'true', NO_COLOR: '1', NPM_CONFIG_CACHE: path.join(root, 'cache'), NPM_CONFIG_USERCONFIG: userConfig, NPM_CONFIG_GLOBALCONFIG: globalConfig, NPM_CONFIG_UPDATE_NOTIFIER: 'false' });
   const args = ['audit', '--json', '--audit-level=high', '--include=prod', '--include=dev', '--include=optional', '--audit=true', '--workspaces=false', '--package-lock-only', '--ignore-scripts', '--strict-ssl=true', '--registry=https://registry.npmjs.org'];
-  return { npmCli, args, env, cwd, expectedDependencies: Object.keys(lock.packages).length - 1 };
+  return { npmCli, args, env, cwd, root, expectedDependencies: Object.keys(lock.packages).length - 1 };
 }
 
 function print(report, result) {
@@ -97,21 +97,37 @@ function print(report, result) {
 
 function main() {
   let report, status, expectedDependencies;
+  let plan;
   if (process.argv[2] === '--fixture') {
-    report = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-    status = Number(process.argv[4]);
+    try {
+      report = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+      status = Number(process.argv[4]);
+    } catch {
+      throw new Error('Invalid fixture JSON');
+    }
   } else {
-    const plan = prepareAudit();
-    expectedDependencies = plan.expectedDependencies;
-    const version = spawnSync(process.execPath, [plan.npmCli, '--version'], { cwd: plan.cwd, env: plan.env, encoding: 'utf8' });
-    if (version.error || version.status !== 0 || version.stdout.trim() !== require('../tools.json').npm) throw new Error('Unapproved npm version');
-    const run = spawnSync(process.execPath, [plan.npmCli, ...plan.args], {
-      encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 180000,
-      cwd: plan.cwd, env: plan.env,
-    });
-    if (run.error || run.signal) throw new Error('npm audit failed to execute');
-    status = run.status;
-    report = JSON.parse(run.stdout);
+    plan = prepareAudit();
+    try {
+      expectedDependencies = plan.expectedDependencies;
+      const version = spawnSync(process.execPath, [plan.npmCli, '--version'], { cwd: plan.cwd, env: plan.env, encoding: 'utf8' });
+      if (version.error) throw new Error(version.error.code === 'ENOENT' ? 'npm executable not found' : 'npm version probe failed');
+      if (version.status !== 0) throw new Error('npm version probe failed');
+      if (version.stdout.trim() !== require('../tools.json').npm) throw new Error('Unsupported npm version');
+      const run = spawnSync(process.execPath, [plan.npmCli, ...plan.args], {
+        encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 180000,
+        cwd: plan.cwd, env: plan.env,
+      });
+      if (run.error) throw new Error(run.error.code === 'ENOENT' ? 'npm executable not found' : run.error.code === 'ETIMEDOUT' ? 'npm audit timed out' : 'npm audit execution failed');
+      if (run.signal) throw new Error('npm audit terminated unexpectedly');
+      status = run.status;
+      try { report = JSON.parse(run.stdout); }
+      catch { throw new Error(run.status === 1 && !run.stdout ? 'npm registry request failed or returned no audit JSON' : 'Invalid npm audit JSON'); }
+      if (report && typeof report === 'object' && Object.hasOwn(report, 'error')) {
+        throw new Error('npm registry audit request failed');
+      }
+    } finally {
+      fs.rmSync(plan.root, { recursive: true, force: true });
+    }
   }
   const result = evaluate(report, status, expectedDependencies);
   print(report, result);
@@ -119,6 +135,19 @@ function main() {
 }
 
 if (require.main === module) {
-  try { main(); } catch { console.error('FAILED: npm audit unavailable, invalid, incomplete or inconsistent; no clean result inferred.'); process.exitCode = 2; }
+  try { main(); } catch (error) {
+    const known = new Set([
+      'npm executable not found', 'npm version probe failed', 'Unsupported npm version',
+      'npm audit timed out', 'npm audit execution failed', 'npm audit terminated unexpectedly',
+      'npm registry request failed or returned no audit JSON', 'npm registry audit request failed', 'Invalid npm audit JSON',
+      'Audit execution or response failed', 'Invalid audit schema', 'Audit scope mismatch',
+      'Unknown severity counter', 'Invalid severity counts', 'Invalid vulnerability record',
+      'Inconsistent advisory severity', 'Invalid advisory', 'Inconsistent audit counts',
+      'Audit exit status contradicts response', 'Invalid fixture JSON',
+    ]);
+    const message = known.has(error?.message) ? error.message : 'Lockfile validation or audit response validation failed';
+    console.error(`FAILED: ${message}; no clean result inferred.`);
+    process.exitCode = 2;
+  }
 }
 module.exports = { evaluate, prepareAudit };
