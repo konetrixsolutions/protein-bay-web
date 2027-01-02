@@ -629,7 +629,7 @@ const CategoriesContent = () => {
                 >
                   <FiSliders size={17} /> Filters
                 </Button>
-                <div className="flex w-full items-center gap-3 sm:w-auto">
+                <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
                   <span className="shrink-0 text-base font-semibold text-brand-charcoal">
                     Sort by
                   </span>
@@ -642,7 +642,7 @@ const CategoriesContent = () => {
                   >
                     <SelectTrigger
                       aria-label="Sort products"
-                      className="w-full rounded-xl border-brand-border bg-white px-4 font-medium text-brand-charcoal shadow-sm data-[size=default]:h-11 sm:w-56"
+                      className="min-w-0 flex-1 rounded-xl border-brand-border bg-white px-4 font-medium text-brand-charcoal shadow-sm data-[size=default]:h-11 sm:w-56 sm:flex-none"
                     >
                       <SelectValue />
                     </SelectTrigger>
