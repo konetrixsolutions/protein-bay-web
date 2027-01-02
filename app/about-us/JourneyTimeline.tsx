@@ -2,18 +2,18 @@ import { journey } from "./about-data";
 
 const JourneyTimeline = () => {
   return (
-    <section className="mt-20">
+    <section className="mt-12 lg:mt-16">
       {/* Heading */}
 
       <div className="text-center">
-        <h2 className="text-3xl font-bold">
+        <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
           Our <span className="text-primary">Journey</span>
         </h2>
 
-        <div className="mx-auto mt-3 h-1 w-16 rounded-full bg-primary" />
+        <div className="mx-auto mt-3 h-1 w-16 rounded-full bg-brand-gold" />
 
         <p className="mx-auto mt-5 max-w-2xl text-muted-foreground">
-          From an idea to a trusted nutrition brand, here's our journey.
+          From an idea to a trusted nutrition brand, here&apos;s our journey.
         </p>
       </div>
 
@@ -41,9 +41,7 @@ const JourneyTimeline = () => {
 
                 {/* Year */}
 
-                <p className="mt-5 text-lg font-bold text-primary">
-                  {item.year}
-                </p>
+                <p className="mt-5 text-lg font-bold text-primary">{item.year}</p>
 
                 {/* Title */}
 
@@ -51,9 +49,7 @@ const JourneyTimeline = () => {
 
                 {/* Description */}
 
-                <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                  {item.description}
-                </p>
+                <p className="mt-3 text-sm leading-6 text-muted-foreground">{item.description}</p>
               </div>
             );
           })}
@@ -86,9 +82,7 @@ const JourneyTimeline = () => {
 
                   <h3 className="mt-1 font-semibold">{item.title}</h3>
 
-                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                    {item.description}
-                  </p>
+                  <p className="mt-2 text-sm leading-6 text-muted-foreground">{item.description}</p>
                 </div>
               </div>
             );

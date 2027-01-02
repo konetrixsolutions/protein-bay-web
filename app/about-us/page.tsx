@@ -5,8 +5,8 @@ import WhyChooseUs from "./WhyChooseUs";
 
 const AboutUs = () => {
   return (
-    <main className="bg-background">
-      <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
+    <main className="shop-page">
+      <div className="shop-wrap">
         <StorySection />
         <WhyChooseUs />
         <JourneyTimeline />

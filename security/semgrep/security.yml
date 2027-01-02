@@ -5,9 +5,9 @@ rules:
     message: Literal credential or signing secret; use injected configuration and rotate exposed values.
     patterns:
       - pattern-either:
-          - pattern: "const $KEY = \"$VALUE\""
-          - pattern: "let $KEY = \"$VALUE\""
-          - pattern: "var $KEY = \"$VALUE\""
+          - pattern: 'const $KEY = "$VALUE"'
+          - pattern: 'let $KEY = "$VALUE"'
+          - pattern: 'var $KEY = "$VALUE"'
           - pattern: '{ ..., $KEY: "$VALUE", ... }'
       - metavariable-regex:
           metavariable: $KEY
@@ -36,12 +36,16 @@ rules:
     languages: [typescript, javascript]
     severity: ERROR
     message: "Untrusted dynamic navigation or link URL may enable open redirect or javascript protocol handling."
-    pattern-either:
-      - pattern: "window.location.href = $VALUE"
-      - pattern: "window.location.assign($VALUE)"
-      - pattern: "window.location.replace($VALUE)"
-      - pattern: "window.open($VALUE, ...)"
-      - pattern: "router.push($VALUE)"
+    patterns:
+      - pattern-either:
+          - pattern: "window.location.href = $VALUE"
+          - pattern: "window.location.assign($VALUE)"
+          - pattern: "window.location.replace($VALUE)"
+          - pattern: "window.open($VALUE, ...)"
+          - pattern: "router.push($VALUE)"
+      - pattern-not: "window.location.assign(safeInternalUrl(...))"
+      - pattern-not: "window.open(safeExternalUrl(...), ...)"
+      - pattern-not: "router.push(safeInternalUrl(...))"
 
   - id: frontend-javascript-protocol
     languages: [typescript, javascript]
@@ -86,8 +90,8 @@ rules:
     severity: ERROR
     message: Insecure cryptography; use reviewed modern primitives.
     pattern-either:
-      - pattern: "$CRYPTO.createHash(\"md5\", ...)"
-      - pattern: "$CRYPTO.createHash(\"sha1\", ...)"
+      - pattern: '$CRYPTO.createHash("md5", ...)'
+      - pattern: '$CRYPTO.createHash("sha1", ...)'
       - pattern: "$CRYPTO.createCipher(...)"
       - pattern: "$CRYPTO.pseudoRandomBytes(...)"
 
@@ -97,7 +101,7 @@ rules:
     message: TLS certificate verification must remain enabled.
     pattern-either:
       - pattern: "new $HTTPS.Agent({ ..., rejectUnauthorized: false, ... })"
-      - pattern: "process.env.NODE_TLS_REJECT_UNAUTHORIZED = \"0\""
+      - pattern: 'process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"'
 
   - id: frontend-public-secret-environment
     languages: [typescript, javascript]

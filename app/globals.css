@@ -4,13 +4,65 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@keyframes protein-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.protein-shimmer {
+  background: linear-gradient(100deg, #eeede8 25%, #faf9f5 38%, #eeede8 55%);
+  background-size: 200% 100%;
+  animation: protein-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .protein-shimmer {
+    animation: none;
+  }
+}
+
+/* Orders keeps its Order ID search on a dedicated row above status filters. */
+.shop-wrap:has(input[aria-label="Search by Order ID"]) > .mt-7 {
+  flex-direction: column !important;
+  align-items: stretch !important;
+}
+
+.shop-wrap:has(input[aria-label="Search by Order ID"]) > .mt-7 > div:first-child {
+  order: 2;
+}
+
+.shop-wrap:has(input[aria-label="Search by Order ID"]) > .mt-7 > input {
+  order: 1;
+}
+
+input[aria-label="Search by Order ID"] {
+  width: 100% !important;
+  max-width: none !important;
+  padding-left: 2.75rem !important;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%230b5d2a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 1rem center;
+}
+
 @theme inline {
+  --color-brand-border: var(--brand-border-subtle);
+  --color-brand-muted: var(--brand-text-muted);
+  --color-brand-forest: var(--brand-forest);
+  --color-brand-gold: var(--brand-gold);
+  --color-brand-gold-hover: var(--brand-gold-hover);
+  --color-brand-cream: var(--brand-cream);
+  --color-brand-charcoal: var(--brand-charcoal);
   --color-muted-secondary: var(--muted-secondary);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-figtree-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-figtree-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -52,38 +104,204 @@
   --destructive: var(--destructive);
 }
 
+/* Customer portal toast theme. Keep status colors distinct while replacing
+   react-toastify's bright defaults with ProteinBay surfaces and accents. */
+.protein-toast-container .Toastify__toast {
+  border: 1px solid var(--brand-border-subtle);
+  border-radius: var(--brand-radius-card);
+  background: var(--brand-surface);
+  color: var(--brand-charcoal);
+  box-shadow: 0 8px 24px rgb(30 45 39 / 12%);
+}
+.protein-toast-container .Toastify__toast-body {
+  color: var(--brand-charcoal);
+}
+.protein-toast-container .Toastify__toast--success {
+  --toastify-color-success: #166634;
+  --toastify-color-progress-success: var(--brand-gold);
+}
+.protein-toast-container .Toastify__toast--success .Toastify__toast-icon {
+  color: #166634;
+}
+.protein-toast-container .Toastify__toast--success .Toastify__progress-bar {
+  background: var(--brand-gold);
+}
+.protein-toast-container .Toastify__toast--error {
+  --toastify-color-progress-error: #b91c1c;
+}
+.protein-toast-container .Toastify__toast--warning {
+  --toastify-color-progress-warning: var(--brand-gold-hover);
+}
+.protein-toast-container .Toastify__close-button {
+  color: #6b7280;
+  opacity: 0.75;
+}
+.protein-toast-container .Toastify__close-button:hover {
+  color: var(--brand-charcoal);
+  opacity: 1;
+}
+
+@media (max-width: 1023px) {
+  .protein-toast-container.Toastify__toast-container {
+    left: 0.75rem;
+    right: auto;
+    width: calc(100vw - 1.5rem) !important;
+  }
+
+  .protein-toast-container .Toastify__toast {
+    width: 100%;
+    margin-inline: 0;
+  }
+
+  .customer-login-page main > div,
+  .customer-login-page main > div > section {
+    min-width: 0;
+    width: calc(100vw - 2rem) !important;
+    max-width: calc(100vw - 2rem) !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  .customer-login-page main > div > section {
+    width: 100%;
+    max-width: 500px;
+  }
+}
+
+.protein-location-marker {
+  background: transparent;
+  border: 0;
+}
+.protein-location-marker span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border: 3px solid #fff;
+  border-radius: 999px 999px 999px 0;
+  background: var(--brand-forest);
+  box-shadow: 0 2px 8px rgb(30 45 39 / 30%);
+  transform: rotate(-45deg);
+}
+
+/* Keep required Leaflet / Geoapify / OpenStreetMap attribution legible and
+   integrated with the map without obscuring the map controls or pin. */
+.leaflet-container .leaflet-control-attribution {
+  margin: 0.5rem;
+  padding: 3px 7px;
+  border-radius: 0.5rem;
+  background: rgb(250 249 244 / 94%);
+  color: var(--brand-charcoal);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: right;
+  white-space: normal;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--brand-forest);
+}
+
+@media (max-width: 420px) {
+  .leaflet-container .leaflet-control-attribution {
+    max-width: calc(100% - 1rem);
+    font-size: 10px;
+  }
+}
+
+/* Address label options: the closed trigger stays neutral, while the open
+   menu communicates selection and keyboard/pointer highlight independently. */
+.address-label-select-content .address-label-select-item {
+  color: var(--brand-charcoal);
+  transition:
+    color 200ms ease,
+    background-color 200ms ease;
+}
+
+.address-label-select-content .address-label-select-item[data-state="checked"],
+.address-label-select-content .address-label-select-item[data-highlighted] {
+  color: #166634;
+}
+
+.address-label-select-content .address-label-select-item[data-highlighted] {
+  background-color: var(--brand-cream);
+}
+
+.address-label-select-content:has(
+    .address-label-select-item[data-highlighted]:not([data-state="checked"])
+  )
+  .address-label-select-item[data-state="checked"] {
+  color: var(--brand-charcoal);
+}
+
+.address-label-select-content .address-label-select-item[data-state="checked"] > span:first-child {
+  color: #166634;
+}
+
+.address-label-select-text {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .address-label-select-text {
+    transition: transform 200ms ease;
+  }
+
+  .address-label-select-item[data-highlighted] .address-label-select-text {
+    transform: scale(1.1);
+  }
+}
+
 :root {
+  /* Protein Bay shared design tokens. Keep these separate from the existing
+     component aliases so introducing the foundation does not recolor pages. */
+  --brand-forest: #034806;
+  --brand-forest-hover: #023b05;
+  --brand-gold: #d4a017;
+  --brand-gold-hover: #c4930f;
+  --brand-cream: #faf9f4;
+  --brand-surface: #ffffff;
+  --brand-charcoal: #1e2d27;
+  --brand-text-muted: #6b7280;
+  --brand-border-subtle: #d6d2c8;
+  --brand-radius-control: 0.75rem;
+  --brand-radius-card: 1rem;
+  --brand-shadow-card: 0 1px 3px rgb(30 45 39 / 8%), 0 1px 2px rgb(30 45 39 / 5%);
+  --brand-type-display: clamp(2rem, 1.4rem + 2vw, 3.5rem);
+  --brand-type-heading: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  --brand-type-body: 1rem;
+  --brand-type-label: 0.875rem;
+
   /* ==========================================================
      BRAND COLORS
      ========================================================== */
 
   /* Greens */
   --brand-green: rgb(5, 79, 32);
-  --brand-green-hover: #15803D;
-  --brand-green-light: #DCFCE7;
+  --brand-green-hover: #15803d;
+  --brand-green-light: #dcfce7;
 
   /* Orange */
-  --brand-orange: #F97316;
-  --brand-orange-hover: #EA580C;
+  --brand-orange: #f97316;
+  --brand-orange-hover: #ea580c;
 
   /* Neutral */
-  --brand-white: #FFFFFF;
-  --brand-off-white: #F8FAFC;
+  --brand-white: #ffffff;
+  --brand-off-white: #f8fafc;
 
   /* Text */
   --brand-black: #111827;
-  --brand-gray: #6B7280;
-  --brand-light-gray: #9CA3AF;
+  --brand-gray: #6b7280;
+  --brand-light-gray: #9ca3af;
 
   /* Borders */
-  --brand-border: #E5E7EB;
-  --brand-input-border: #D1D5DB;
+  --brand-border: #e5e7eb;
+  --brand-input-border: #d1d5db;
 
   /* Status */
-  --brand-success: #22C55E;
-  --brand-error: #EF4444;
-  --brand-warning: #F59E0B;
-  --brand-info: #3B82F6;
+  --brand-success: #22c55e;
+  --brand-error: #ef4444;
+  --brand-warning: #f59e0b;
+  --brand-info: #3b82f6;
 
   /* ==========================================================
      THEME COLORS (Used by Components)
@@ -111,8 +329,8 @@
 
   /* Muted */
   --muted: var(--brand-off-white);
-  --muted-foreground: var(--brand-gray);
-  --muted-secondary:var(--brand-light-gray);
+  --muted-foreground: var(--brand-text-muted);
+  --muted-secondary: var(--brand-light-gray);
 
   /* Accent */
   --accent: var(--brand-green-light);
@@ -151,34 +369,32 @@
 
   --sidebar-border: var(--brand-border);
   --sidebar-ring: var(--brand-green);
-
 }
-
 
 .dark {
   --background: #111827;
-  --foreground: #FFFFFF;
+  --foreground: #ffffff;
 
-  --card: #1F2937;
-  --card-foreground: #FFFFFF;
+  --card: #1f2937;
+  --card-foreground: #ffffff;
 
-  --popover: #1F2937;
-  --popover-foreground: #FFFFFF;
+  --popover: #1f2937;
+  --popover-foreground: #ffffff;
 
   --primary: var(--brand-green);
   --primary-hover: var(--brand-green-hover);
-  --primary-light: #14532D;
-  --primary-foreground: #FFFFFF;
+  --primary-light: #14532d;
+  --primary-foreground: #ffffff;
 
   --secondary: var(--brand-orange);
   --secondary-hover: var(--brand-orange-hover);
-  --secondary-foreground: #FFFFFF;
+  --secondary-foreground: #ffffff;
 
   --muted: #374151;
-  --muted-foreground: #D1D5DB;
+  --muted-foreground: #d1d5db;
 
-  --accent: #14532D;
-  --accent-foreground: #FFFFFF;
+  --accent: #14532d;
+  --accent-foreground: #ffffff;
 
   --destructive: var(--brand-error);
   --success: var(--brand-success);
@@ -190,34 +406,206 @@
   --ring: var(--brand-green);
 
   --sidebar: #111827;
-  --sidebar-foreground: #FFFFFF;
+  --sidebar-foreground: #ffffff;
 
   --sidebar-primary: var(--brand-green);
-  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-primary-foreground: #ffffff;
 
-  --sidebar-accent: #14532D;
-  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-accent: #14532d;
+  --sidebar-accent-foreground: #ffffff;
 
   --sidebar-border: #374151;
   --sidebar-ring: var(--brand-green);
 }
 
-
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-brand-cream text-brand-charcoal;
   }
   html {
     @apply font-sans;
   }
 }
 
-textarea:focus,
-textarea:focus-visible {
-  outline: none !important;
-  border-color: var(--primary) !important;
-  box-shadow: none !important;
+:where(a, button, summary, input, textarea, select, [tabindex], [role], [contenteditable]) {
+  -webkit-tap-highlight-color: transparent;
+}
+:focus {
+  outline: none;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-inset-ring-shadow: 0 0 #0000;
+}
+a,
+button,
+summary,
+[role="link"],
+[role="button"] {
+  text-decoration: none;
+}
+
+/* Shared, lightweight interaction language for storefront cards and controls. */
+@media (prefers-reduced-motion: no-preference) {
+  .pb-product-card,
+  .pb-category-card {
+    transition:
+      transform 240ms ease,
+      box-shadow 240ms ease,
+      border-color 240ms ease;
+  }
+  .pb-product-card:hover,
+  .pb-category-card:hover {
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, var(--brand-forest) 24%, var(--brand-border-subtle));
+    box-shadow: 0 14px 28px rgb(22 102 52 / 0.11);
+  }
+  .pb-card-image {
+    transition: transform 360ms cubic-bezier(0.2, 0.65, 0.25, 1);
+  }
+  .pb-product-card:hover .pb-card-image,
+  .pb-category-card:hover .pb-card-image {
+    transform: scale(1.04);
+  }
+  .pb-detail-image {
+    transition: transform 420ms cubic-bezier(0.2, 0.65, 0.25, 1);
+  }
+  .pb-detail-frame:hover .pb-detail-image {
+    transform: scale(1.025);
+  }
+  .pb-wishlist-button svg {
+    transition:
+      transform 200ms ease,
+      color 200ms ease,
+      fill 200ms ease;
+  }
+  .pb-wishlist-button:hover svg,
+  .pb-wishlist-button:focus-visible svg {
+    transform: scale(1.12);
+  }
+  .pb-variant-control {
+    transition:
+      transform 180ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease;
+  }
+  .pb-variant-control:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .pb-variant-control:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pb-product-card,
+  .pb-category-card,
+  .pb-card-image,
+  .pb-detail-image,
+  .pb-wishlist-button svg,
+  .pb-variant-control {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.shop-wrap.product-width {
+  width: min(132rem, 100% - 2 * clamp(1rem, 3.25vw, 6rem));
+}
+.product-info > :not(summary) {
+  max-width: 80ch;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .product-info::details-content {
+    interpolate-size: allow-keywords;
+    block-size: 0;
+    overflow: clip;
+    transition:
+      block-size 200ms ease,
+      content-visibility 200ms allow-discrete;
+  }
+  .product-info[open]::details-content {
+    block-size: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer components {
+  .shop-page {
+    background: var(--brand-cream);
+    color: var(--brand-charcoal);
+    overflow-wrap: anywhere;
+    flex: 1;
+    --primary: var(--brand-forest);
+    --primary-hover: var(--brand-forest-hover);
+    --foreground: var(--brand-charcoal);
+    --muted-foreground: var(--brand-text-muted);
+  }
+  .shop-wrap {
+    width: min(104rem, 100% - 2 * clamp(1rem, 3.25vw, 6rem));
+    margin-inline: auto;
+    padding-block: clamp(1.25rem, 2.5vw, 3rem);
+  }
+  .shop-title {
+    color: var(--brand-charcoal);
+    font-size: clamp(1.75rem, 2.5vw, 2.75rem);
+    font-weight: 750;
+    line-height: 1.15;
+    letter-spacing: -0.035em;
+  }
+  .shop-kicker {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--brand-forest);
+  }
+  .product-tile {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--brand-surface);
+    border: 1px solid var(--brand-border-subtle);
+    border-radius: var(--brand-radius-card);
+    box-shadow: var(--brand-shadow-card);
+    text-align: left;
+  }
+  .shop-page :where(button:not(:disabled), select) {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .shop-wrap,
+    .shop-enter {
+      animation: shop-enter 220ms ease-out;
+    }
+  }
+  @keyframes shop-enter {
+    from {
+      opacity: 0;
+      translate: 0 5px;
+    }
+    to {
+      opacity: 1;
+      translate: 0;
+    }
+  }
+  @media (max-width: 48rem) {
+    .shop-page
+      :where(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"]) {
+      font-size: 1rem;
+    }
+  }
 }

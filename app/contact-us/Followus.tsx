@@ -1,35 +1,33 @@
-import Image from "next/image";
+import { FaFacebook, FaInstagram, FaWhatsapp } from "react-icons/fa";
 
 const socialLinks = [
   {
     name: "Facebook",
-    image: "/images/fb.png",
+    Icon: FaFacebook,
     href: "#",
   },
   {
     name: "Instagram",
-    image: "/images/instagram.png",
+    Icon: FaInstagram,
     href: "#",
   },
   {
     name: "WhatsApp",
-    image: "/images/whatsapp.png",
+    Icon: FaWhatsapp,
     href: "#",
   },
 ];
 
 const FollowUs = () => {
   return (
-    <div className="rounded-2xl border border-[#e1e7dd] bg-white p-5 shadow-[0_8px_30px_rgba(23,59,27,0.05)] sm:p-6">
-      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#3f7d3f]">
+    <div className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm sm:p-6">
+      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-brand-forest">
         Stay Connected
       </p>
 
-      <h2 className="mt-1 text-xl font-bold tracking-tight text-[#173b1b]">
-        Follow Us
-      </h2>
+      <h2 className="mt-1 text-xl font-bold tracking-tight text-brand-charcoal">Follow Us</h2>
 
-      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+      <p className="mt-1 text-xs leading-5 text-brand-charcoal/70">
         Stay connected with us for new products, updates and offers.
       </p>
 
@@ -43,14 +41,12 @@ const FollowUs = () => {
             aria-label={item.name}
             target="_blank"
             rel="noopener noreferrer"
-            className="group flex h-11 w-11 items-center justify-center rounded-xl border border-[#e1e7dd] bg-[#f7f9f4] transition-all duration-300 hover:-translate-y-1 hover:border-[#cbdac5] hover:bg-white hover:shadow-[0_7px_18px_rgba(23,59,27,0.09)]"
+            className="group flex h-11 w-11 items-center justify-center rounded-xl border border-brand-border bg-brand-cream transition-all duration-300"
           >
-            <Image
-              src={item.image}
-              alt={item.name}
-              width={24}
-              height={24}
-              className="object-contain transition-transform duration-300 group-hover:scale-110"
+            <item.Icon
+              size={19}
+              aria-hidden
+              className="text-brand-forest transition-transform duration-300 group-hover:scale-110"
             />
           </a>
         ))}
