@@ -6,13 +6,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import axios from "axios";
-import {
-  FiChevronDown,
-  FiChevronUp,
-  FiSearch,
-  FiShoppingCart,
-  FiSliders,
-} from "react-icons/fi";
+import { FiChevronDown, FiChevronUp, FiSearch, FiShoppingCart, FiSliders } from "react-icons/fi";
 import { FaLeaf } from "react-icons/fa";
 import { toast } from "react-toastify";
 import {
@@ -83,16 +77,12 @@ const CategoriesContent = () => {
   const [addingCartId, setAddingCartId] = useState<string | null>(null);
   const [addingWishlistId, setAddingWishlistId] = useState<string | null>(null);
   const searchParams = useSearchParams();
-  const collection = collections.find(
-    ({ key }) => key === searchParams.get("collection"),
-  );
+  const collection = collections.find(({ key }) => key === searchParams.get("collection"));
   const categoryIdFromUrl = searchParams.get("categoryId");
   const searchQuery = searchParams.get("q")?.trim() ?? "";
 
   const [wishlistIds, setWishlistIds] = useState<Record<string, string>>({});
-  const [cartQuantities, setCartQuantities] = useState<Record<string, number>>(
-    {},
-  );
+  const [cartQuantities, setCartQuantities] = useState<Record<string, number>>({});
   const [cartItemIds, setCartItemIds] = useState<Record<string, string>>({});
   const [selectedCategories, setSelectedCategories] = useState<string[]>(
     categoryIdFromUrl ? [categoryIdFromUrl] : [],
@@ -101,9 +91,7 @@ const CategoriesContent = () => {
   const [minPrice, setMinPrice] = useState(0);
   const [maxPrice, setMaxPrice] = useState(1000);
 
-  const [sortBy, setSortBy] = useState(
-    collection?.key === "new" ? "new" : "best-sellers",
-  );
+  const [sortBy, setSortBy] = useState(collection?.key === "new" ? "new" : "best-sellers");
   const [showProductFilter, setShowProductFilter] = useState(true);
   const [showPriceFilter, setShowPriceFilter] = useState(true);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -137,9 +125,7 @@ const CategoriesContent = () => {
         withCredentials: true,
       });
 
-      const cartItems = (response.data?.data?.items ??
-        response.data?.data ??
-        []) as CartApiItem[];
+      const cartItems = (response.data?.data?.items ?? response.data?.data ?? []) as CartApiItem[];
 
       const nextQuantities: Record<string, number> = {};
       const nextItemIds: Record<string, string> = {};
@@ -215,27 +201,19 @@ const CategoriesContent = () => {
         setCatalogError(null);
 
         const productPrices = normalizedProducts
-          .flatMap((product) =>
-            product.variants.map((variant) => Number(variant.price)),
-          )
+          .flatMap((product) => product.variants.map((variant) => Number(variant.price)))
           .filter((price) => Number.isFinite(price) && price >= 0);
 
         const highestProductPrice =
-          productPrices.length > 0
-            ? Math.ceil(Math.max(...productPrices) / 100) * 100
-            : 1000;
+          productPrices.length > 0 ? Math.ceil(Math.max(...productPrices) / 100) * 100 : 1000;
 
         setMaxPrice(highestProductPrice);
       } catch (error) {
         setProducts([]);
-        setCatalogError(
-          "Unable to load the product catalogue. Please try again.",
-        );
+        setCatalogError("Unable to load the product catalogue. Please try again.");
 
         if (axios.isAxiosError(error)) {
-          toast.error(
-            error.response?.data?.message ?? "Unable to load products.",
-          );
+          toast.error(error.response?.data?.message ?? "Unable to load products.");
         } else {
           toast.error("Unable to load products.");
         }
@@ -249,9 +227,7 @@ const CategoriesContent = () => {
 
   const priceLimit = useMemo(() => {
     const prices = products
-      .flatMap((product) =>
-        product.variants.map((variant) => Number(variant.price)),
-      )
+      .flatMap((product) => product.variants.map((variant) => Number(variant.price)))
       .filter((price) => Number.isFinite(price) && price >= 0);
 
     if (prices.length === 0) {
@@ -278,19 +254,22 @@ const CategoriesContent = () => {
   }, [products]);
 
   const filteredProducts = useMemo(() => {
-    let result = collection
-      ? collectionProducts(products, collection.key)
-      : [...products];
+    let result = collection ? collectionProducts(products, collection.key) : [...products];
 
     if (searchQuery) {
-      result = result.filter((product) => matchesSearchText([
-        product.productName,
-        product.subProductName,
-        product.description,
-        product.categoryName,
-        ...product.badges,
-        ...product.variants.flatMap((variant) => [variant.name, variant.sku ?? ""]),
-      ], searchQuery));
+      result = result.filter((product) =>
+        matchesSearchText(
+          [
+            product.productName,
+            product.subProductName,
+            product.description,
+            product.categoryName,
+            ...product.badges,
+            ...product.variants.flatMap((variant) => [variant.name, variant.sku ?? ""]),
+          ],
+          searchQuery,
+        ),
+      );
     }
 
     /*
@@ -306,8 +285,7 @@ const CategoriesContent = () => {
     if (selectedCategories.length > 0) {
       result = result.filter(
         (product) =>
-          product.categoryId !== undefined &&
-          selectedCategories.includes(product.categoryId),
+          product.categoryId !== undefined && selectedCategories.includes(product.categoryId),
       );
     }
 
@@ -337,9 +315,7 @@ const CategoriesContent = () => {
 
       case "new":
         if (collection?.key === "new") break;
-        result.sort(
-          (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
-        );
+        result.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
         break;
 
       case "best-sellers":
@@ -354,8 +330,7 @@ const CategoriesContent = () => {
   const heading =
     selectedCategories.length > 1
       ? "Selected Categories"
-      : (categories.find((category) => category.id === selectedCategories[0])
-          ?.name ??
+      : (categories.find((category) => category.id === selectedCategories[0])?.name ??
         collection?.title ??
         "All Categories");
 
@@ -366,8 +341,7 @@ const CategoriesContent = () => {
       if (!grid) return;
       // auto-fill retains the empty columns on a partially filled last page.
       const observer = new ResizeObserver(() => {
-        const columns =
-          getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
         const size = columns * 2;
         if (size !== pageSize) {
           setPageSize(size);
@@ -515,7 +489,6 @@ const CategoriesContent = () => {
   };
 
   const handleAddToWishlist = async (product: ProductCard) => {
-
     if (addingWishlistId === product.id) {
       return;
     }
@@ -568,16 +541,11 @@ const CategoriesContent = () => {
     } catch (error) {
       if (axios.isAxiosError(error)) {
         if (error.response?.status === 401) {
-          redirectToLogin(
-            router,
-            savedId ? { kind: "navigate", returnTo: "/wishlist" } : action,
-          );
+          redirectToLogin(router, savedId ? { kind: "navigate", returnTo: "/wishlist" } : action);
           return;
         }
 
-        toast.error(
-          error.response?.data?.message ?? "Unable to update wishlist.",
-        );
+        toast.error(error.response?.data?.message ?? "Unable to update wishlist.");
       } else {
         toast.error("Unable to update wishlist.");
       }
@@ -596,10 +564,7 @@ const CategoriesContent = () => {
 
               <div className="grid gap-5 grid-cols-2 sm:grid-cols-3 lg:col-span-3 xl:grid-cols-4 2xl:grid-cols-5">
                 {Array.from({ length: 8 }).map((_, index) => (
-                  <div
-                    key={index}
-                    className="rounded-2xl border border-brand-border bg-white p-3"
-                  >
+                  <div key={index} className="rounded-2xl border border-brand-border bg-white p-3">
                     <Skeleton className="aspect-square rounded-xl" />
 
                     <Skeleton className="mt-4 h-5 rounded" />
@@ -653,14 +618,8 @@ const CategoriesContent = () => {
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 xl:justify-end">
-                <p
-                  aria-live="polite"
-                  className="text-base font-medium text-brand-charcoal"
-                >
-                  Showing{" "}
-                  <strong className="tabular-nums">
-                    {filteredProducts.length}
-                  </strong>{" "}
+                <p aria-live="polite" className="text-base font-medium text-brand-charcoal">
+                  Showing <strong className="tabular-nums">{filteredProducts.length}</strong>{" "}
                   {filteredProducts.length === 1 ? "product" : "products"}
                 </p>
                 <Button
@@ -722,13 +681,8 @@ const CategoriesContent = () => {
                 <h3 className="text-lg font-bold text-brand-charcoal">
                   Products could not be loaded
                 </h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {catalogError}
-                </p>
-                <Button
-                  className="mt-5"
-                  onClick={() => setCatalogRetry((current) => current + 1)}
-                >
+                <p className="mt-1 text-sm text-muted-foreground">{catalogError}</p>
+                <Button className="mt-5" onClick={() => setCatalogRetry((current) => current + 1)}>
                   Try again
                 </Button>
               </div>
@@ -738,9 +692,7 @@ const CategoriesContent = () => {
                   <FiSearch size={23} className="text-primary" />
                 </div>
 
-                <h3 className="mt-4 text-lg font-bold text-brand-charcoal">
-                  No products found
-                </h3>
+                <h3 className="mt-4 text-lg font-bold text-brand-charcoal">No products found</h3>
 
                 <p className="mt-1 text-sm text-muted-foreground">
                   Try changing your search or filters.
@@ -764,9 +716,7 @@ const CategoriesContent = () => {
                     product={product}
                     adding={addingCartId === product.id}
                     wishlistAdding={addingWishlistId === product.id}
-                    wishlisted={
-                      Boolean(wishlistIds[product.subProductId])
-                    }
+                    wishlisted={Boolean(wishlistIds[product.subProductId])}
                     quantities={cartQuantities}
                     onAddToCart={(selected) => handleAddToCart(selected)}
                     onAddToWishlist={(selected) => handleAddToWishlist(selected)}
@@ -957,11 +907,7 @@ const FilterSidebar = ({
           className="flex w-full items-center justify-between text-sm font-bold "
         >
           Product Type
-          {showProductFilter ? (
-            <FiChevronUp size={17} />
-          ) : (
-            <FiChevronDown size={17} />
-          )}
+          {showProductFilter ? <FiChevronUp size={17} /> : <FiChevronDown size={17} />}
         </Button>
 
         {showProductFilter && (
@@ -1006,11 +952,7 @@ const FilterSidebar = ({
           className="flex w-full items-center justify-between text-sm font-bold"
         >
           Price Range
-          {showPriceFilter ? (
-            <FiChevronUp size={17} />
-          ) : (
-            <FiChevronDown size={17} />
-          )}
+          {showPriceFilter ? <FiChevronUp size={17} /> : <FiChevronDown size={17} />}
         </Button>
 
         {showPriceFilter && (
@@ -1075,8 +1017,8 @@ const FilterSidebar = ({
 
           <p className="text-xs leading-5 text-muted-foreground">
             All our products are made with{" "}
-            <span className="font-bold text-primary">natural ingredients</span>{" "}
-            and no preservatives.
+            <span className="font-bold text-primary">natural ingredients</span> and no
+            preservatives.
           </p>
         </div>
       </div>
@@ -1109,13 +1051,26 @@ const ProductCardView = ({
   onAddToWishlist,
   onUpdateQuantity,
 }: ProductCardViewProps) => {
-  const [selectedVariantId, setSelectedVariantId] = useState(baseProduct.variantId ?? baseProduct.variants[0]?.id ?? "");
-  const selectedVariant = baseProduct.variants.find((variant) => variant.id === selectedVariantId) ?? baseProduct.variants[0];
+  const [selectedVariantId, setSelectedVariantId] = useState(
+    baseProduct.variantId ?? baseProduct.variants[0]?.id ?? "",
+  );
+  const selectedVariant =
+    baseProduct.variants.find((variant) => variant.id === selectedVariantId) ??
+    baseProduct.variants[0];
   const selectedProduct = selectedVariant
-    ? { ...baseProduct, variantId: selectedVariant.id, variantName: selectedVariant.name, packageSizeLabel: formatPackageSize(selectedVariant), price: Number(selectedVariant.price), mrp: Number(selectedVariant.mrp), stock: selectedVariant.stock, isAvailable: selectedVariant.stock > 0 }
+    ? {
+        ...baseProduct,
+        variantId: selectedVariant.id,
+        variantName: selectedVariant.name,
+        packageSizeLabel: formatPackageSize(selectedVariant),
+        price: Number(selectedVariant.price),
+        mrp: Number(selectedVariant.mrp),
+        stock: selectedVariant.stock,
+        isAvailable: selectedVariant.stock > 0,
+      }
     : baseProduct;
   const product = selectedProduct;
-  const quantity = selectedVariant ? quantities[selectedVariant.id] ?? 0 : 0;
+  const quantity = selectedVariant ? (quantities[selectedVariant.id] ?? 0) : 0;
   const href = `/products/${baseProduct.productId}?subProductId=${baseProduct.subProductId}`;
   const discount =
     selectedProduct.mrp > selectedProduct.price
@@ -1147,7 +1102,13 @@ const ProductCardView = ({
 
         {/* Wishlist */}
 
-        <WishlistButton active={wishlisted} disabled={wishlistAdding} label={wishlisted ? "Remove from wishlist" : "Add to wishlist"} onClick={() => onAddToWishlist(selectedProduct)} className="absolute right-1.5 top-1.5 z-10" />
+        <WishlistButton
+          active={wishlisted}
+          disabled={wishlistAdding}
+          label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
+          onClick={() => onAddToWishlist(selectedProduct)}
+          className="absolute right-1.5 top-1.5 z-10"
+        />
 
         {/* Product Image */}
 
@@ -1174,10 +1135,7 @@ const ProductCardView = ({
 
       <div className="flex flex-1 flex-col p-3 sm:p-4">
         <h3 className="text-base font-bold leading-snug sm:text-lg">
-          <Link
-            className="line-clamp-2"
-            href={href}
-          >
+          <Link className="line-clamp-2" href={href}>
             {product.name}
           </Link>
         </h3>
@@ -1205,7 +1163,9 @@ const ProductCardView = ({
 
         {product.reviewCount > 0 && product.rating > 0 && (
           <p className="mt-2 text-sm font-medium">
-            <span aria-hidden className="text-brand-gold">★</span>{" "}
+            <span aria-hidden className="text-brand-gold">
+              ★
+            </span>{" "}
             {product.rating.toFixed(1)} ({product.reviewCount})
           </p>
         )}
@@ -1213,14 +1173,10 @@ const ProductCardView = ({
         {/* Price */}
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2">
-          <span className="text-lg font-bold text-brand-charcoal">
-            ₹{product.price}
-          </span>
+          <span className="text-lg font-bold text-brand-charcoal">₹{product.price}</span>
 
           {product.mrp > product.price && (
-            <span className="text-sm text-brand-charcoal/75 line-through">
-              ₹{product.mrp}
-            </span>
+            <span className="text-sm text-brand-charcoal/75 line-through">₹{product.mrp}</span>
           )}
         </div>
 

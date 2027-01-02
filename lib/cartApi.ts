@@ -62,9 +62,10 @@ export async function getCartItems() {
     return {
       id: item?.id ?? "",
       productId: product?.id ?? variant?.productId ?? "",
-      name: product?.name && item.subProduct?.name
-        ? `${product.name} - ${item.subProduct.name}`
-        : product?.name ?? "Product",
+      name:
+        product?.name && item.subProduct?.name
+          ? `${product.name} - ${item.subProduct.name}`
+          : (product?.name ?? "Product"),
       subtitle: variant ? formatPackageSize(variant) : "",
       price: Number(variant?.price ?? 0),
       mrp: Number(variant?.mrp ?? variant?.price ?? 0),
@@ -86,15 +87,24 @@ export async function getCartItems() {
   });
 
   const apiDeliveryFee =
-    cartData?.deliveryFee ?? cartData?.shippingFee ?? cartData?.deliveryCharge ?? cartData?.deliveryCharges;
+    cartData?.deliveryFee ??
+    cartData?.shippingFee ??
+    cartData?.deliveryCharge ??
+    cartData?.deliveryCharges;
 
   const apiReferralBalance =
-    cartData?.referralBalance ?? cartData?.availableReferralBalance ?? cartData?.referralBonusBalance;
+    cartData?.referralBalance ??
+    cartData?.availableReferralBalance ??
+    cartData?.referralBonusBalance;
 
   return {
     items: mappedItems,
-    deliveryFee: apiDeliveryFee !== undefined && apiDeliveryFee !== null ? Number(apiDeliveryFee) : null,
-    referralBalance: apiReferralBalance !== undefined && apiReferralBalance !== null ? Number(apiReferralBalance) : 0,
+    deliveryFee:
+      apiDeliveryFee !== undefined && apiDeliveryFee !== null ? Number(apiDeliveryFee) : null,
+    referralBalance:
+      apiReferralBalance !== undefined && apiReferralBalance !== null
+        ? Number(apiReferralBalance)
+        : 0,
   };
 }
 

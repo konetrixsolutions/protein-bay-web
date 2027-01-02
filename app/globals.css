@@ -5,8 +5,12 @@
 @custom-variant dark (&:is(.dark *));
 
 @keyframes protein-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .protein-shimmer {
@@ -16,7 +20,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .protein-shimmer { animation: none; }
+  .protein-shimmer {
+    animation: none;
+  }
 }
 
 /* Orders keeps its Order ID search on a dedicated row above status filters. */
@@ -156,7 +162,10 @@ input[aria-label="Search by Order ID"] {
 }
 
 @media (min-width: 1024px) {
-  .customer-login-page main > div > section { width: 100%; max-width: 500px; }
+  .customer-login-page main > div > section {
+    width: 100%;
+    max-width: 500px;
+  }
 }
 
 .protein-location-marker {
@@ -203,7 +212,9 @@ input[aria-label="Search by Order ID"] {
    menu communicates selection and keyboard/pointer highlight independently. */
 .address-label-select-content .address-label-select-item {
   color: var(--brand-charcoal);
-  transition: color 200ms ease, background-color 200ms ease;
+  transition:
+    color 200ms ease,
+    background-color 200ms ease;
 }
 
 .address-label-select-content .address-label-select-item[data-state="checked"],
@@ -215,7 +226,9 @@ input[aria-label="Search by Order ID"] {
   background-color: var(--brand-cream);
 }
 
-.address-label-select-content:has(.address-label-select-item[data-highlighted]:not([data-state="checked"]))
+.address-label-select-content:has(
+    .address-label-select-item[data-highlighted]:not([data-state="checked"])
+  )
   .address-label-select-item[data-state="checked"] {
   color: var(--brand-charcoal);
 }
@@ -264,31 +277,31 @@ input[aria-label="Search by Order ID"] {
 
   /* Greens */
   --brand-green: rgb(5, 79, 32);
-  --brand-green-hover: #15803D;
-  --brand-green-light: #DCFCE7;
+  --brand-green-hover: #15803d;
+  --brand-green-light: #dcfce7;
 
   /* Orange */
-  --brand-orange: #F97316;
-  --brand-orange-hover: #EA580C;
+  --brand-orange: #f97316;
+  --brand-orange-hover: #ea580c;
 
   /* Neutral */
-  --brand-white: #FFFFFF;
-  --brand-off-white: #F8FAFC;
+  --brand-white: #ffffff;
+  --brand-off-white: #f8fafc;
 
   /* Text */
   --brand-black: #111827;
-  --brand-gray: #6B7280;
-  --brand-light-gray: #9CA3AF;
+  --brand-gray: #6b7280;
+  --brand-light-gray: #9ca3af;
 
   /* Borders */
-  --brand-border: #E5E7EB;
-  --brand-input-border: #D1D5DB;
+  --brand-border: #e5e7eb;
+  --brand-input-border: #d1d5db;
 
   /* Status */
-  --brand-success: #22C55E;
-  --brand-error: #EF4444;
-  --brand-warning: #F59E0B;
-  --brand-info: #3B82F6;
+  --brand-success: #22c55e;
+  --brand-error: #ef4444;
+  --brand-warning: #f59e0b;
+  --brand-info: #3b82f6;
 
   /* ==========================================================
      THEME COLORS (Used by Components)
@@ -317,7 +330,7 @@ input[aria-label="Search by Order ID"] {
   /* Muted */
   --muted: var(--brand-off-white);
   --muted-foreground: var(--brand-text-muted);
-  --muted-secondary:var(--brand-light-gray);
+  --muted-secondary: var(--brand-light-gray);
 
   /* Accent */
   --accent: var(--brand-green-light);
@@ -356,34 +369,32 @@ input[aria-label="Search by Order ID"] {
 
   --sidebar-border: var(--brand-border);
   --sidebar-ring: var(--brand-green);
-
 }
-
 
 .dark {
   --background: #111827;
-  --foreground: #FFFFFF;
+  --foreground: #ffffff;
 
-  --card: #1F2937;
-  --card-foreground: #FFFFFF;
+  --card: #1f2937;
+  --card-foreground: #ffffff;
 
-  --popover: #1F2937;
-  --popover-foreground: #FFFFFF;
+  --popover: #1f2937;
+  --popover-foreground: #ffffff;
 
   --primary: var(--brand-green);
   --primary-hover: var(--brand-green-hover);
-  --primary-light: #14532D;
-  --primary-foreground: #FFFFFF;
+  --primary-light: #14532d;
+  --primary-foreground: #ffffff;
 
   --secondary: var(--brand-orange);
   --secondary-hover: var(--brand-orange-hover);
-  --secondary-foreground: #FFFFFF;
+  --secondary-foreground: #ffffff;
 
   --muted: #374151;
-  --muted-foreground: #D1D5DB;
+  --muted-foreground: #d1d5db;
 
-  --accent: #14532D;
-  --accent-foreground: #FFFFFF;
+  --accent: #14532d;
+  --accent-foreground: #ffffff;
 
   --destructive: var(--brand-error);
   --success: var(--brand-success);
@@ -395,18 +406,17 @@ input[aria-label="Search by Order ID"] {
   --ring: var(--brand-green);
 
   --sidebar: #111827;
-  --sidebar-foreground: #FFFFFF;
+  --sidebar-foreground: #ffffff;
 
   --sidebar-primary: var(--brand-green);
-  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-primary-foreground: #ffffff;
 
-  --sidebar-accent: #14532D;
-  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-accent: #14532d;
+  --sidebar-accent-foreground: #ffffff;
 
   --sidebar-border: #374151;
   --sidebar-ring: var(--brand-green);
 }
-
 
 @layer base {
   * {
@@ -420,7 +430,6 @@ input[aria-label="Search by Order ID"] {
   }
 }
 
-
 :where(a, button, summary, input, textarea, select, [tabindex], [role], [contenteditable]) {
   -webkit-tap-highlight-color: transparent;
 }
@@ -429,7 +438,11 @@ input[aria-label="Search by Order ID"] {
   --tw-ring-shadow: 0 0 #0000;
   --tw-inset-ring-shadow: 0 0 #0000;
 }
-a, button, summary, [role="link"], [role="button"] {
+a,
+button,
+summary,
+[role="link"],
+[role="button"] {
   text-decoration: none;
 }
 
@@ -437,7 +450,10 @@ a, button, summary, [role="link"], [role="button"] {
 @media (prefers-reduced-motion: no-preference) {
   .pb-product-card,
   .pb-category-card {
-    transition: transform 240ms ease, box-shadow 240ms ease, border-color 240ms ease;
+    transition:
+      transform 240ms ease,
+      box-shadow 240ms ease,
+      border-color 240ms ease;
   }
   .pb-product-card:hover,
   .pb-category-card:hover {
@@ -445,23 +461,51 @@ a, button, summary, [role="link"], [role="button"] {
     border-color: color-mix(in srgb, var(--brand-forest) 24%, var(--brand-border-subtle));
     box-shadow: 0 14px 28px rgb(22 102 52 / 0.11);
   }
-  .pb-card-image { transition: transform 360ms cubic-bezier(.2,.65,.25,1); }
-  .pb-product-card:hover .pb-card-image,
-  .pb-category-card:hover .pb-card-image { transform: scale(1.04); }
-  .pb-detail-image { transition: transform 420ms cubic-bezier(.2,.65,.25,1); }
-  .pb-detail-frame:hover .pb-detail-image { transform: scale(1.025); }
-  .pb-wishlist-button svg { transition: transform 200ms ease, color 200ms ease, fill 200ms ease; }
-  .pb-wishlist-button:hover svg,
-  .pb-wishlist-button:focus-visible svg { transform: scale(1.12); }
-  .pb-variant-control {
-    transition: transform 180ms ease, background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+  .pb-card-image {
+    transition: transform 360ms cubic-bezier(0.2, 0.65, 0.25, 1);
   }
-  .pb-variant-control:hover:not(:disabled) { transform: translateY(-1px); }
-  .pb-variant-control:active:not(:disabled) { transform: scale(.98); }
+  .pb-product-card:hover .pb-card-image,
+  .pb-category-card:hover .pb-card-image {
+    transform: scale(1.04);
+  }
+  .pb-detail-image {
+    transition: transform 420ms cubic-bezier(0.2, 0.65, 0.25, 1);
+  }
+  .pb-detail-frame:hover .pb-detail-image {
+    transform: scale(1.025);
+  }
+  .pb-wishlist-button svg {
+    transition:
+      transform 200ms ease,
+      color 200ms ease,
+      fill 200ms ease;
+  }
+  .pb-wishlist-button:hover svg,
+  .pb-wishlist-button:focus-visible svg {
+    transform: scale(1.12);
+  }
+  .pb-variant-control {
+    transition:
+      transform 180ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease;
+  }
+  .pb-variant-control:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .pb-variant-control:active:not(:disabled) {
+    transform: scale(0.98);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pb-product-card, .pb-category-card, .pb-card-image, .pb-detail-image, .pb-wishlist-button svg, .pb-variant-control {
+  .pb-product-card,
+  .pb-category-card,
+  .pb-card-image,
+  .pb-detail-image,
+  .pb-wishlist-button svg,
+  .pb-variant-control {
     transition-duration: 0.01ms !important;
   }
 }
@@ -477,12 +521,14 @@ a, button, summary, [role="link"], [role="button"] {
     interpolate-size: allow-keywords;
     block-size: 0;
     overflow: clip;
-    transition: block-size 200ms ease, content-visibility 200ms allow-discrete;
+    transition:
+      block-size 200ms ease,
+      content-visibility 200ms allow-discrete;
   }
-  .product-info[open]::details-content { block-size: auto; }
+  .product-info[open]::details-content {
+    block-size: auto;
+  }
 }
-
-
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -519,9 +565,9 @@ a, button, summary, [role="link"], [role="button"] {
     letter-spacing: -0.035em;
   }
   .shop-kicker {
-    font-size: .75rem;
+    font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: .14em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
     color: var(--brand-forest);
   }
@@ -536,17 +582,30 @@ a, button, summary, [role="link"], [role="button"] {
     box-shadow: var(--brand-shadow-card);
     text-align: left;
   }
-  .shop-page :where(button:not(:disabled),select) { cursor: pointer; }
+  .shop-page :where(button:not(:disabled), select) {
+    cursor: pointer;
+  }
 
   @media (prefers-reduced-motion: no-preference) {
-    .shop-wrap, .shop-enter { animation: shop-enter 220ms ease-out; }
-
+    .shop-wrap,
+    .shop-enter {
+      animation: shop-enter 220ms ease-out;
+    }
   }
   @keyframes shop-enter {
-    from { opacity: 0; translate: 0 5px; }
-    to { opacity: 1; translate: 0; }
+    from {
+      opacity: 0;
+      translate: 0 5px;
+    }
+    to {
+      opacity: 1;
+      translate: 0;
+    }
   }
   @media (max-width: 48rem) {
-    .shop-page :where(input,select,textarea):not([type=checkbox],[type=radio],[type=range]) { font-size: 1rem; }
+    .shop-page
+      :where(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"]) {
+      font-size: 1rem;
+    }
   }
 }

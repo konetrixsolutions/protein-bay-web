@@ -78,9 +78,38 @@ const getCollection = <T,>(value: unknown): T[] => {
 function HomeLoadingSkeleton() {
   return (
     <div className="space-y-10" role="status" aria-label="Loading homepage content">
-      <div className="rounded-3xl bg-white p-6"><Skeleton className="h-3 w-28" /><Skeleton className="mt-5 h-12 w-2/3" /><Skeleton className="mt-3 h-5 w-1/2" /><Skeleton className="mt-6 h-11 w-32 rounded-full" /></div>
-      <section><Skeleton className="h-7 w-52" /><div className="mt-5 grid grid-cols-2 gap-3 min-[390px]:grid-cols-3 md:grid-cols-6 md:gap-5">{Array.from({ length: 6 }, (_, index) => <div key={index} className="rounded-2xl bg-white p-2"><Skeleton className="aspect-[5/4] w-full rounded-xl" /><Skeleton className="mx-auto mt-3 h-4 w-3/4" /></div>)}</div></section>
-      {Array.from({ length: 2 }, (_, section) => <section key={section}><Skeleton className="h-7 w-44" /><div className="mt-5 grid grid-flow-col auto-cols-[55%] gap-3 overflow-hidden sm:auto-cols-[32%] md:auto-cols-[24%] lg:auto-cols-[19%]">{Array.from({ length: 5 }, (_, index) => <div key={index} className="rounded-2xl border border-brand-border bg-white p-3"><Skeleton className="aspect-square w-full rounded-xl" /><Skeleton className="mt-3 h-5 w-4/5" /><Skeleton className="mt-2 h-4 w-1/2" /><Skeleton className="mt-4 h-10 w-full rounded-xl" /></div>)}</div></section>)}
+      <div className="rounded-3xl bg-white p-6">
+        <Skeleton className="h-3 w-28" />
+        <Skeleton className="mt-5 h-12 w-2/3" />
+        <Skeleton className="mt-3 h-5 w-1/2" />
+        <Skeleton className="mt-6 h-11 w-32 rounded-full" />
+      </div>
+      <section>
+        <Skeleton className="h-7 w-52" />
+        <div className="mt-5 grid grid-cols-2 gap-3 min-[390px]:grid-cols-3 md:grid-cols-6 md:gap-5">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="rounded-2xl bg-white p-2">
+              <Skeleton className="aspect-[5/4] w-full rounded-xl" />
+              <Skeleton className="mx-auto mt-3 h-4 w-3/4" />
+            </div>
+          ))}
+        </div>
+      </section>
+      {Array.from({ length: 2 }, (_, section) => (
+        <section key={section}>
+          <Skeleton className="h-7 w-44" />
+          <div className="mt-5 grid grid-flow-col auto-cols-[55%] gap-3 overflow-hidden sm:auto-cols-[32%] md:auto-cols-[24%] lg:auto-cols-[19%]">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="rounded-2xl border border-brand-border bg-white p-3">
+                <Skeleton className="aspect-square w-full rounded-xl" />
+                <Skeleton className="mt-3 h-5 w-4/5" />
+                <Skeleton className="mt-2 h-4 w-1/2" />
+                <Skeleton className="mt-4 h-10 w-full rounded-xl" />
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -92,9 +121,7 @@ export default function Home() {
   const [products, setProducts] = useState<ProductCardData[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [wishlistIds, setWishlistIds] = useState(new Map<string, string>());
-  const [cartQuantities, setCartQuantities] = useState<Record<string, number>>(
-    {},
-  );
+  const [cartQuantities, setCartQuantities] = useState<Record<string, number>>({});
   const [cartItemIds, setCartItemIds] = useState<Record<string, string>>({});
 
   const [search, setSearch] = useState("");
@@ -143,7 +170,7 @@ export default function Home() {
         subProductId: string;
       }>(response.data?.data);
 
-      const ids = new Map<string, string>(wishlistData.map(item => [item.subProductId, item.id]));
+      const ids = new Map<string, string>(wishlistData.map((item) => [item.subProductId, item.id]));
       setWishlistIds(ids);
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
@@ -167,10 +194,7 @@ export default function Home() {
 
       cartItems.forEach((item) => {
         const variantId =
-          item.productVariant?.id ??
-          item.variant?.id ??
-          item.productVariantId ??
-          item.variantId;
+          item.productVariant?.id ?? item.variant?.id ?? item.productVariantId ?? item.variantId;
 
         if (!variantId) {
           return;
@@ -254,18 +278,21 @@ export default function Home() {
       (product) =>
         product.isAvailable &&
         !isUpcoming(product.badges) &&
-        matchesSearchText([
-          product.productName,
-          product.subProductName,
-          product.description,
-          product.categoryName,
-          ...product.badges,
-          ...product.variants.flatMap((variant) => [
-            variant.sku ?? "",
-            variant.name,
-            formatPackageSize(variant),
-          ]),
-        ], submittedQuery),
+        matchesSearchText(
+          [
+            product.productName,
+            product.subProductName,
+            product.description,
+            product.categoryName,
+            ...product.badges,
+            ...product.variants.flatMap((variant) => [
+              variant.sku ?? "",
+              variant.name,
+              formatPackageSize(variant),
+            ]),
+          ],
+          submittedQuery,
+        ),
     );
   }, [hasSearch, products, submittedQuery]);
 
@@ -286,7 +313,7 @@ export default function Home() {
       const response = savedId
         ? await axios.delete(`${API_URL}/wishlist/${savedId}`, { withCredentials: true })
         : await axios.post(`${API_URL}/wishlist`, { subProductId: key }, { withCredentials: true });
-      setWishlistIds(previous => {
+      setWishlistIds((previous) => {
         const next = new Map(previous);
         if (savedId) next.delete(key);
         else next.set(key, response.data.data.id);
@@ -318,10 +345,7 @@ export default function Home() {
       return;
     }
 
-    if (
-      nextQuantity > product.stock &&
-      nextQuantity > (cartQuantities[product.variantId] ?? 0)
-    ) {
+    if (nextQuantity > product.stock && nextQuantity > (cartQuantities[product.variantId] ?? 0)) {
       toast.error("Please try a smaller quantity.");
       return;
     }
@@ -412,9 +436,7 @@ export default function Home() {
     </Alert>
   ) : !filteredProducts.length ? (
     <p role="status">
-      {hasSearch
-        ? "No products match your search."
-        : "No products available yet."}
+      {hasSearch ? "No products match your search." : "No products available yet."}
     </p>
   ) : null;
   return (
@@ -474,8 +496,7 @@ export default function Home() {
                       <span className="text-brand-forest">sorted.</span>
                     </h1>
                     <p className="mt-4 hidden max-w-xs text-lg md:block">
-                      Discover everyday favourites made with millets, nuts and
-                      seeds.
+                      Discover everyday favourites made with millets, nuts and seeds.
                     </p>
                     <Button
                       asChild
@@ -532,17 +553,13 @@ export default function Home() {
                         <Photo
                           src={
                             c.imageUrl ||
-                            products.find(
-                              (p) =>
-                                p.categoryId === c.id && p.imageUrls.length,
-                            )?.imageUrls[0]
+                            products.find((p) => p.categoryId === c.id && p.imageUrls.length)
+                              ?.imageUrls[0]
                           }
                           sizes="(min-width:1024px) 16vw, (min-width:390px) 33vw, 50vw"
                         />
                       </div>
-                      <span className="block py-2 text-sm font-bold md:text-base">
-                        {c.name}
-                      </span>
+                      <span className="block py-2 text-sm font-bold md:text-base">{c.name}</span>
                     </Link>
                   ))}
                 </div>
@@ -569,22 +586,11 @@ export default function Home() {
                     "Check the ingredients",
                     "Explore what goes into each recipe before you choose.",
                   ],
-                  [
-                    "Pick your pack",
-                    "Choose a size that fits your routine and budget.",
-                  ],
-                  [
-                    "Save your favourites",
-                    "Keep a wishlist of the packs you want to try next.",
-                  ],
+                  ["Pick your pack", "Choose a size that fits your routine and budget."],
+                  ["Save your favourites", "Keep a wishlist of the packs you want to try next."],
                 ].map(([title, copy]) => (
-                  <div
-                    key={title}
-                    className="border-l-2 border-brand-gold pl-4"
-                  >
-                    <h3 className="text-lg font-bold text-brand-forest">
-                      {title}
-                    </h3>
+                  <div key={title} className="border-l-2 border-brand-gold pl-4">
+                    <h3 className="text-lg font-bold text-brand-forest">{title}</h3>
                     <p className="mt-1">{copy}</p>
                   </div>
                 ))}
@@ -607,18 +613,14 @@ export default function Home() {
                 </p>
                 <h2>Healthy snacking, made simple.</h2>
                 <p>
-                  Protein Bay started with a simple mission to make healthy
-                  snacking easy, tasty and accessible for everyone.
+                  Protein Bay started with a simple mission to make healthy snacking easy, tasty and
+                  accessible for everyone.
                 </p>
                 <p>
-                  We use natural ingredients like millets and seeds to make
-                  everyday snacks without compromising on taste.
+                  We use natural ingredients like millets and seeds to make everyday snacks without
+                  compromising on taste.
                 </p>
-                <Button
-                  asChild
-                  variant="gold"
-                  className="h-11 rounded-full px-6 font-bold"
-                >
+                <Button asChild variant="gold" className="h-11 rounded-full px-6 font-bold">
                   <Link href="/about-us">
                     Read Our Story <ArrowRight />
                   </Link>

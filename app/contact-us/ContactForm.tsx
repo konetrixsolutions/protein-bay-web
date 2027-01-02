@@ -67,9 +67,13 @@ const ContactForm = () => {
     setSubmissionMessage(null);
 
     try {
-      const orderNumber = data.inquiryType === "Order Support" ? data.orderNumber?.trim() : undefined;
+      const orderNumber =
+        data.inquiryType === "Order Support" ? data.orderNumber?.trim() : undefined;
       if (orderNumber) {
-        await axios.get(`${process.env.NEXT_PUBLIC_API_URL}/orders/search`, { params: { orderNumber }, withCredentials: true });
+        await axios.get(`${process.env.NEXT_PUBLIC_API_URL}/orders/search`, {
+          params: { orderNumber },
+          withCredentials: true,
+        });
       }
       const response = await axios.post(
         `${process.env.NEXT_PUBLIC_API_URL}/contact`,
@@ -103,14 +107,22 @@ const ContactForm = () => {
           };
           for (const issue of validationErrors) {
             const field = fieldMap[String(issue?.field)];
-            if (field) setError(field, { type: "server", message: String(issue?.message ?? "Invalid value") });
+            if (field)
+              setError(field, {
+                type: "server",
+                message: String(issue?.message ?? "Invalid value"),
+              });
           }
         }
         toast.error("Please correct the highlighted fields and try again.");
       } else if (axios.isAxiosError(error) && !error.response) {
         toast.error("Unable to submit your enquiry. Please check your connection and try again.");
       } else {
-        toast.error(axios.isAxiosError(error) ? error.response?.data?.message ?? "Something went wrong. Please try again later." : "Something went wrong. Please try again later.");
+        toast.error(
+          axios.isAxiosError(error)
+            ? (error.response?.data?.message ?? "Something went wrong. Please try again later.")
+            : "Something went wrong. Please try again later.",
+        );
       }
     }
   };
@@ -129,8 +141,7 @@ const ContactForm = () => {
         </h2>
 
         <p className="mt-2 max-w-lg text-sm leading-6 text-brand-charcoal/75">
-          Fill out the form below and our team will get back to you within 24
-          hours.
+          Fill out the form below and our team will get back to you within 24 hours.
         </p>
       </div>
 
@@ -159,17 +170,13 @@ const ContactForm = () => {
               {...register("fullName")}
               placeholder="Enter your full name"
               className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-charcoal/60 ${
-                errors.fullName
-                  ? "border-red-400 "
-                  : ""
+                errors.fullName ? "border-red-400 " : ""
               }`}
             />
           </div>
 
           {errors.fullName && (
-            <p className="mt-1.5 text-xs text-red-500">
-              {errors.fullName.message}
-            </p>
+            <p className="mt-1.5 text-xs text-red-500">{errors.fullName.message}</p>
           )}
         </div>
 
@@ -199,18 +206,12 @@ const ContactForm = () => {
                 type="email"
                 placeholder="Enter your email"
                 className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-charcoal/60 ${
-                  errors.email
-                    ? "border-red-400 "
-                    : ""
+                  errors.email ? "border-red-400 " : ""
                 }`}
               />
             </div>
 
-            {errors.email && (
-              <p className="mt-1.5 text-xs text-red-500">
-                {errors.email.message}
-              </p>
-            )}
+            {errors.email && <p className="mt-1.5 text-xs text-red-500">{errors.email.message}</p>}
           </div>
 
           {/* Phone */}
@@ -235,18 +236,12 @@ const ContactForm = () => {
                 {...register("phone")}
                 placeholder="Enter your phone number"
                 className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none transition-all placeholder:text-brand-charcoal/60 ${
-                  errors.phone
-                    ? "border-red-400 "
-                    : ""
+                  errors.phone ? "border-red-400 " : ""
                 }`}
               />
             </div>
 
-            {errors.phone && (
-              <p className="mt-1.5 text-xs text-red-500">
-                {errors.phone.message}
-              </p>
-            )}
+            {errors.phone && <p className="mt-1.5 text-xs text-red-500">{errors.phone.message}</p>}
           </div>
         </div>
 
@@ -302,22 +297,34 @@ const ContactForm = () => {
           </div>
 
           {errors.inquiryType && (
-            <p className="mt-1.5 text-xs text-red-500">
-              {errors.inquiryType.message}
-            </p>
+            <p className="mt-1.5 text-xs text-red-500">{errors.inquiryType.message}</p>
           )}
         </div>
 
         {inquiryType === "Order Support" && (
           <div>
-            <label htmlFor="contact-orderNumber" className="mb-2 block text-sm font-semibold text-brand-charcoal">
+            <label
+              htmlFor="contact-orderNumber"
+              className="mb-2 block text-sm font-semibold text-brand-charcoal"
+            >
               Order Number <span className="text-red-500">*</span>
             </label>
             <div className="relative">
-              <FiHash size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-muted" />
-              <Input id="contact-orderNumber" aria-invalid={!!errors.orderNumber} {...register("orderNumber")} placeholder="Enter your order number" className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none placeholder:text-brand-charcoal/60 ${errors.orderNumber ? "border-red-400" : ""}`} />
+              <FiHash
+                size={17}
+                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-brand-muted"
+              />
+              <Input
+                id="contact-orderNumber"
+                aria-invalid={!!errors.orderNumber}
+                {...register("orderNumber")}
+                placeholder="Enter your order number"
+                className={`h-12 rounded-xl border-brand-border bg-brand-cream pl-11 text-sm shadow-none placeholder:text-brand-charcoal/60 ${errors.orderNumber ? "border-red-400" : ""}`}
+              />
             </div>
-            {errors.orderNumber && <p className="mt-1.5 text-xs text-red-500">{errors.orderNumber.message}</p>}
+            {errors.orderNumber && (
+              <p className="mt-1.5 text-xs text-red-500">{errors.orderNumber.message}</p>
+            )}
           </div>
         )}
 
@@ -325,16 +332,11 @@ const ContactForm = () => {
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <label
-              htmlFor="contact-message"
-              className="text-sm font-semibold text-brand-charcoal"
-            >
+            <label htmlFor="contact-message" className="text-sm font-semibold text-brand-charcoal">
               Message <span className="text-red-500">*</span>
             </label>
 
-            <span className="text-[11px] text-brand-muted">
-              {messageLength}/500
-            </span>
+            <span className="text-[11px] text-brand-muted">{messageLength}/500</span>
           </div>
 
           <div className="relative">
@@ -351,17 +353,13 @@ const ContactForm = () => {
               placeholder="Tell us how we can help you..."
 
               className={`min-h-36 w-full resize-none rounded-xl border bg-brand-cream pb-4 pl-11 pr-4 pt-3 text-sm outline-none transition-all placeholder:text-brand-charcoal/60 ${
-                errors.message
-                  ? "border-red-400 "
-                  : "border-brand-border"
+                errors.message ? "border-red-400 " : "border-brand-border"
               }`}
             />
           </div>
 
           {errors.message && (
-            <p className="mt-1.5 text-xs text-red-500">
-              {errors.message.message}
-            </p>
+            <p className="mt-1.5 text-xs text-red-500">{errors.message.message}</p>
           )}
         </div>
 

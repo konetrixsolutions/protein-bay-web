@@ -59,11 +59,7 @@ export default function Footer() {
     <footer className="mt-auto border-t border-brand-border bg-brand-cream text-brand-charcoal [overflow-wrap:anywhere] ">
       <div className="shop-wrap grid gap-7 py-8 md:grid-cols-2 md:gap-9 lg:grid-cols-[1.25fr_0.8fr_1fr_1.2fr] lg:gap-6 lg:py-12 xl:gap-12">
         <div>
-          <Link
-            href="/home"
-            className="inline-block"
-            aria-label="Protein Bay home"
-          >
+          <Link href="/home" className="inline-block" aria-label="Protein Bay home">
             <Image
               src="/images/protein-bay-logo.jpeg"
               alt="Protein Bay"
@@ -131,19 +127,13 @@ export default function Footer() {
         <section className="min-w-0">
           <h2 className={heading}>Get in Touch</h2>
           <address className="grid gap-2 text-sm font-medium not-italic">
-            <a
-              href="tel:+919700062503"
-              className={contact + " transition-colors "}
-            >
+            <a href="tel:+919700062503" className={contact + " transition-colors "}>
               <Phone aria-hidden />
               <span>
                 <span className={label}>Mobile</span>+91 9700062503
               </span>
             </a>
-            <a
-              href="mailto:konetikrishna01@gmail.com"
-              className={contact + " transition-colors "}
-            >
+            <a href="mailto:konetikrishna01@gmail.com" className={contact + " transition-colors "}>
               <Mail aria-hidden />
               <span className="min-w-0">
                 <span className={label}>Email</span>konetikrishna01@gmail.com
@@ -166,9 +156,7 @@ export default function Footer() {
         }
       >
         <div className="shop-wrap flex flex-col items-center justify-between gap-1 py-4 text-center text-sm text-white/90 sm:flex-row">
-          <p>
-            &copy; {new Date().getFullYear()} Protein Bay. All rights reserved.
-          </p>
+          <p>&copy; {new Date().getFullYear()} Protein Bay. All rights reserved.</p>
           <p>
             Powered by{" "}
             <a

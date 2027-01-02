@@ -12,7 +12,6 @@ import {
 } from "react-icons/fa";
 import { FaUserDoctor } from "react-icons/fa6";
 
-
 export const whyChooseUs = [
   {
     title: "Natural & Clean Ingredients",
@@ -51,22 +50,19 @@ export const journey = [
   {
     year: "2025",
     title: "First Product Development",
-    description:
-      "Started developing premium products using clean and natural ingredients.",
+    description: "Started developing premium products using clean and natural ingredients.",
     icon: FaSeedling,
   },
   {
     year: "2026",
     title: "Official Launch",
-    description:
-      "Launched ProteinBay and began serving customers across India.",
+    description: "Launched ProteinBay and began serving customers across India.",
     icon: FaRocket,
   },
   {
     year: "2026+",
     title: "Touching More Lives",
-    description:
-      "Expanding our product range while helping thousands achieve their fitness goals.",
+    description: "Expanding our product range while helping thousands achieve their fitness goals.",
     icon: FaUsers,
   },
 ];

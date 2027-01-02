@@ -9,7 +9,13 @@ type WishlistButtonProps = {
   className?: string;
 };
 
-export function WishlistButton({ active, disabled, label, onClick, className }: WishlistButtonProps) {
+export function WishlistButton({
+  active,
+  disabled,
+  label,
+  onClick,
+  className,
+}: WishlistButtonProps) {
   return (
     <button
       type="button"
@@ -22,7 +28,11 @@ export function WishlistButton({ active, disabled, label, onClick, className }: 
         className,
       )}
     >
-      <FiHeart size={21} aria-hidden="true" className={active ? "fill-current" : disabled ? "motion-safe:animate-pulse" : ""} />
+      <FiHeart
+        size={21}
+        aria-hidden="true"
+        className={active ? "fill-current" : disabled ? "motion-safe:animate-pulse" : ""}
+      />
     </button>
   );
 }

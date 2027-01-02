@@ -1,21 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useEffect, useRef, useId } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Minus,
-  Plus,
-  PackageOpen,
-  ArrowUpRight,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Minus, Plus, PackageOpen, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WishlistButton } from "@/components/storefront/wishlist-button";
-import {
-  formatPackageSize,
-  type CollectionKey,
-  type ProductCardData,
-} from "@/lib/catalog";
+import { formatPackageSize, type CollectionKey, type ProductCardData } from "@/lib/catalog";
 
 const imageBaseUrl = process.env.NEXT_PUBLIC_IMAGE_BASE_URL || "https://cdn-dev.proteinbay.in";
 const imageHost = (() => {
@@ -36,7 +25,11 @@ export function Photo({ src, sizes }: { src?: string; sizes: string }) {
       (() => {
         try {
           const imageUrl = new URL(src);
-          return imageUrl.protocol === "https:" && imageUrl.hostname === imageHost && /^\/(products|categories)\//.test(imageUrl.pathname);
+          return (
+            imageUrl.protocol === "https:" &&
+            imageUrl.hostname === imageHost &&
+            /^\/(products|categories)\//.test(imageUrl.pathname)
+          );
         } catch {
           return false;
         }
@@ -65,11 +58,7 @@ type Actions = {
   quantities: Record<string, number>;
   busy: boolean;
   wishlist: (item: ProductCardData) => void;
-  change: (
-    item: ProductCardData,
-    quantity: number,
-    mode?: "add" | "set",
-  ) => void;
+  change: (item: ProductCardData, quantity: number, mode?: "add" | "set") => void;
 };
 
 function Product({
@@ -82,16 +71,23 @@ function Product({
   compactSpacing?: boolean;
 }) {
   const [selection, select] = useState(item.variantId);
-  const variant =
-    item.variants.find((v) => v.id === selection) ?? item.variants[0];
+  const variant = item.variants.find((v) => v.id === selection) ?? item.variants[0];
   const { id, stock } = variant;
   const price = Number(variant.price);
   const quantity = actions.quantities[id] ?? 0;
   const saved = actions.saved.has(item.subProductId);
   const isUpcoming = item.badges.some((badge) => /^upcoming$/i.test(badge.trim()));
-  const current = { ...item, variantId: id, variantName: variant.name, packageSizeLabel: formatPackageSize(variant), price, mrp: Number(variant.mrp), stock, isAvailable: stock > 0 };
-  const href =
-    "/products/" + item.productId + "?subProductId=" + item.subProductId;
+  const current = {
+    ...item,
+    variantId: id,
+    variantName: variant.name,
+    packageSizeLabel: formatPackageSize(variant),
+    price,
+    mrp: Number(variant.mrp),
+    stock,
+    isAvailable: stock > 0,
+  };
+  const href = "/products/" + item.productId + "?subProductId=" + item.subProductId;
   return (
     <article className="group pb-product-card flex min-w-0 flex-col overflow-hidden rounded-2xl border border-brand-forest/10 bg-white shadow-sm">
       <div className="relative aspect-square overflow-hidden">
@@ -105,7 +101,13 @@ function Product({
             sizes="(min-width:1440px) 320px, (min-width:1024px) 25vw, (min-width:640px) 33vw, 52vw"
           />
         </Link>
-        <WishlistButton active={saved} disabled={actions.busy} label={"Save " + item.productName + " " + formatPackageSize(variant)} onClick={() => actions.wishlist(current)} className="absolute top-2 right-2" />
+        <WishlistButton
+          active={saved}
+          disabled={actions.busy}
+          label={"Save " + item.productName + " " + formatPackageSize(variant)}
+          onClick={() => actions.wishlist(current)}
+          className="absolute top-2 right-2"
+        />
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3 md:p-4">
         <Link
@@ -114,7 +116,10 @@ function Product({
         >
           {item.displayName}
         </Link>
-        <div className="flex flex-wrap gap-1.5" aria-label={"Package sizes for " + item.productName}>
+        <div
+          className="flex flex-wrap gap-1.5"
+          aria-label={"Package sizes for " + item.productName}
+        >
           {item.variants.map((v) => (
             <button
               key={v.id}
@@ -131,9 +136,7 @@ function Product({
         <div className="flex flex-wrap items-center gap-x-2 text-lg font-bold">
           ₹{price}
           {Number(variant.mrp) > price && (
-            <del className="text-sm font-normal text-brand-charcoal/75">
-              ₹{variant.mrp}
-            </del>
+            <del className="text-sm font-normal text-brand-charcoal/75">₹{variant.mrp}</del>
           )}
         </div>
         {isUpcoming ? null : quantity ? (
@@ -146,7 +149,9 @@ function Product({
             >
               <Minus size={16} />
             </button>
-            <span className="min-w-8 text-center text-base font-bold text-brand-charcoal">{quantity}</span>
+            <span className="min-w-8 text-center text-base font-bold text-brand-charcoal">
+              {quantity}
+            </span>
             <button
               className="grid size-10 place-items-center text-lg font-bold text-brand-forest disabled:opacity-40"
               disabled={actions.busy || quantity >= stock}
@@ -195,9 +200,7 @@ export function Collection({
       if (!row) return;
       const prev = row.scrollLeft > 1;
       const next = row.scrollWidth - row.clientWidth - row.scrollLeft > 1;
-      setEdges((old) =>
-        old.prev === prev && old.next === next ? old : { prev, next },
-      );
+      setEdges((old) => (old.prev === prev && old.next === next ? old : { prev, next }));
     }
     const observer = new ResizeObserver(update);
     observer.observe(row);
@@ -213,8 +216,7 @@ export function Collection({
     const row = track.current;
     if (!row || row.children.length < 2) return;
     const step =
-      row.children[1].getBoundingClientRect().left -
-      row.children[0].getBoundingClientRect().left;
+      row.children[1].getBoundingClientRect().left - row.children[0].getBoundingClientRect().left;
     row.scrollBy({
       left:
         direction *
@@ -222,11 +224,7 @@ export function Collection({
         Math.max(
           1,
           Math.floor(
-            (row.clientWidth +
-              step -
-              row.children[0].getBoundingClientRect().width +
-              1) /
-              step,
+            (row.clientWidth + step - row.children[0].getBoundingClientRect().width + 1) / step,
           ),
         ),
     });
@@ -259,15 +257,13 @@ export function Collection({
           </div>
         )}
         {collection !== "upcoming" && (
-        <Link
-          href={
-            collection ? "/categories?collection=" + collection : "/categories"
-          }
-          aria-label={"View all " + title}
-          className="flex min-h-11 shrink-0 items-center text-sm font-bold text-brand-forest"
-        >
-          View All <ArrowUpRight size={17} />
-        </Link>
+          <Link
+            href={collection ? "/categories?collection=" + collection : "/categories"}
+            aria-label={"View all " + title}
+            className="flex min-h-11 shrink-0 items-center text-sm font-bold text-brand-forest"
+          >
+            View All <ArrowUpRight size={17} />
+          </Link>
         )}
       </div>
       <div
@@ -281,7 +277,12 @@ export function Collection({
         }
       >
         {items.map((item) => (
-          <Product key={item.id} item={item} actions={actions} compactSpacing={collection === "best-sellers"} />
+          <Product
+            key={item.id}
+            item={item}
+            actions={actions}
+            compactSpacing={collection === "best-sellers"}
+          />
         ))}
       </div>
     </section>

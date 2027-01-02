@@ -2,7 +2,12 @@ import type React from "react";
 import { MdOutlineEmail, MdLocationOn } from "react-icons/md";
 import { LuPhoneCall } from "react-icons/lu";
 
-const contactItems: Array<{ label: string; value: React.ReactNode; href?: string; icon: typeof MdOutlineEmail }> = [
+const contactItems: Array<{
+  label: string;
+  value: React.ReactNode;
+  href?: string;
+  icon: typeof MdOutlineEmail;
+}> = [
   {
     label: "Email",
     value: "helloproteinbay@gmail.com",
@@ -38,9 +43,7 @@ const ContactInfo = () => {
           Contact
         </p>
 
-        <h2 className="mt-1 text-xl font-bold tracking-tight text-brand-charcoal">
-          Get in Touch
-        </h2>
+        <h2 className="mt-1 text-xl font-bold tracking-tight text-brand-charcoal">Get in Touch</h2>
 
         <p className="mt-1 text-xs leading-5 text-brand-charcoal/70">
           We&apos;re here to help with any questions you may have.
@@ -67,7 +70,18 @@ const ContactInfo = () => {
                   {item.label}
                 </p>
 
-                {item.href ? <a href={item.href} className="mt-1 block text-sm font-medium leading-5 text-brand-charcoal hover:text-brand-forest">{item.value}</a> : <p className="mt-1 text-sm font-medium leading-5 text-brand-charcoal">{item.value}</p>}
+                {item.href ? (
+                  <a
+                    href={item.href}
+                    className="mt-1 block text-sm font-medium leading-5 text-brand-charcoal hover:text-brand-forest"
+                  >
+                    {item.value}
+                  </a>
+                ) : (
+                  <p className="mt-1 text-sm font-medium leading-5 text-brand-charcoal">
+                    {item.value}
+                  </p>
+                )}
               </div>
             </div>
           );

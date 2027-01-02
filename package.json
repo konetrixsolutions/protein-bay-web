@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:search": "node --experimental-strip-types --test lib/catalog.search.test.ts lib/authEndpoints.test.ts lib/cancellationEligibility.test.ts"
+    "test:search": "node --experimental-strip-types --test lib/catalog.search.test.ts lib/authEndpoints.test.ts lib/cancellationEligibility.test.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",
@@ -44,6 +46,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "^16.5.3",
+    "prettier": "3.10.2",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

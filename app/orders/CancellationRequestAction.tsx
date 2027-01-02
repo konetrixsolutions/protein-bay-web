@@ -17,7 +17,13 @@ type CancellationRequestActionProps = {
   onUpdated?: (request: RequestState) => void;
 };
 
-export function CancellationRequestAction({ orderId, createdAt, status, request, onUpdated }: CancellationRequestActionProps) {
+export function CancellationRequestAction({
+  orderId,
+  createdAt,
+  status,
+  request,
+  onUpdated,
+}: CancellationRequestActionProps) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -32,7 +38,10 @@ export function CancellationRequestAction({ orderId, createdAt, status, request,
   }, [createdAt]);
 
   const canRequest = useMemo(
-    () => windowOpen && ["placed", "confirmed"].includes(status) && (!request || request.status === "REJECTED"),
+    () =>
+      windowOpen &&
+      ["placed", "confirmed"].includes(status) &&
+      (!request || request.status === "REJECTED"),
     [request, status, windowOpen],
   );
 
@@ -53,7 +62,7 @@ export function CancellationRequestAction({ orderId, createdAt, status, request,
     } catch (error) {
       toast.error(
         axios.isAxiosError(error)
-          ? error.response?.data?.message ?? "Unable to submit cancellation request."
+          ? (error.response?.data?.message ?? "Unable to submit cancellation request.")
           : "Unable to submit cancellation request.",
       );
     } finally {
@@ -94,7 +103,9 @@ export function CancellationRequestAction({ orderId, createdAt, status, request,
         <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">
           <p>Your cancellation request was declined. Your order remains active.</p>
           <p className="mt-1 text-xs font-semibold text-red-700">
-            {windowOpen ? "You may submit another request while the six-hour cancellation window remains open." : "The six-hour cancellation window has expired."}
+            {windowOpen
+              ? "You may submit another request while the six-hour cancellation window remains open."
+              : "The six-hour cancellation window has expired."}
           </p>
         </div>
         {requestButton}
@@ -127,20 +138,62 @@ function renderCancellationDialog({
   submit: () => Promise<void>;
 }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cancel-title"
+    >
       <div className="w-full max-w-md rounded-2xl border border-brand-border bg-white p-5 shadow-xl">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="cancel-title" className="text-lg font-bold text-brand-charcoal">Request Order Cancellation</h2>
-            <p className="mt-2 text-sm font-medium leading-6 text-[#424944]">Would you like to request cancellation of this order? Your request will be reviewed by our team before the order is cancelled.</p>
+            <h2 id="cancel-title" className="text-lg font-bold text-brand-charcoal">
+              Request Order Cancellation
+            </h2>
+            <p className="mt-2 text-sm font-medium leading-6 text-[#424944]">
+              Would you like to request cancellation of this order? Your request will be reviewed by
+              our team before the order is cancelled.
+            </p>
           </div>
-          <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-brand-cream"><FiX /></button>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close"
+            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-brand-cream"
+          >
+            <FiX />
+          </button>
         </div>
-        <label htmlFor="cancellation-reason" className="mt-5 block text-sm font-semibold text-brand-charcoal">Cancellation Reason</label>
-        <textarea id="cancellation-reason" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Tell us why you want to cancel this order" className="mt-2 min-h-28 w-full rounded-xl border border-brand-border bg-brand-cream p-3 text-sm font-medium text-brand-charcoal outline-none placeholder:text-[#5B625D] focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/15" />
+        <label
+          htmlFor="cancellation-reason"
+          className="mt-5 block text-sm font-semibold text-brand-charcoal"
+        >
+          Cancellation Reason
+        </label>
+        <textarea
+          id="cancellation-reason"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder="Tell us why you want to cancel this order"
+          className="mt-2 min-h-28 w-full rounded-xl border border-brand-border bg-brand-cream p-3 text-sm font-medium text-brand-charcoal outline-none placeholder:text-[#5B625D] focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/15"
+        />
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" disabled={submitting} onClick={() => setOpen(false)} className="h-10 rounded-xl bg-brand-gold px-4 text-sm font-semibold text-brand-charcoal hover:bg-[#C99508] disabled:opacity-60">Keep Order</button>
-          <button type="button" disabled={submitting} onClick={() => void submit()} className="h-10 rounded-xl bg-[#C83E4D] px-4 text-sm font-semibold text-white hover:bg-[#AD3040] disabled:opacity-60">{submitting ? "Submitting..." : "Submit Cancellation Request"}</button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => setOpen(false)}
+            className="h-10 rounded-xl bg-brand-gold px-4 text-sm font-semibold text-brand-charcoal hover:bg-[#C99508] disabled:opacity-60"
+          >
+            Keep Order
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void submit()}
+            className="h-10 rounded-xl bg-[#C83E4D] px-4 text-sm font-semibold text-white hover:bg-[#AD3040] disabled:opacity-60"
+          >
+            {submitting ? "Submitting..." : "Submit Cancellation Request"}
+          </button>
         </div>
       </div>
     </div>

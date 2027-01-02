@@ -27,9 +27,7 @@ const BusinessHours = () => {
         </div>
 
         <div>
-          <h2 className="text-base font-bold text-brand-charcoal">
-            Business Hours
-          </h2>
+          <h2 className="text-base font-bold text-brand-charcoal">Business Hours</h2>
 
           <p className="mt-0.5 text-xs text-brand-charcoal/70">
             We&apos;re available during these hours
@@ -48,9 +46,7 @@ const BusinessHours = () => {
               key={item.day}
               className="flex items-center justify-between rounded-xl px-3 py-3 transition-colors duration-200"
             >
-              <span className="text-sm font-medium text-brand-charcoal">
-                {item.day}
-              </span>
+              <span className="text-sm font-medium text-brand-charcoal">{item.day}</span>
 
               {isClosed ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff3f0] px-2.5 py-1 text-[11px] font-semibold text-destructive">
@@ -58,11 +54,8 @@ const BusinessHours = () => {
                   Closed
                 </span>
               ) : (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-charcoal/75">
-                  <IoCheckmarkCircleOutline
-                    size={14}
-                    className="text-brand-forest"
-                  />
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-charcoal/75">
+                  <IoCheckmarkCircleOutline size={14} className="text-brand-forest" />
                   {item.time}
                 </span>
               )}

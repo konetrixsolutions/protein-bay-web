@@ -22,18 +22,18 @@ import {
   UserRound,
   UsersRound,
 } from "lucide-react";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { requireAuthentication, clearAuthSession } from "@/lib/authSession";
 import { useRouter, usePathname } from "next/navigation";
 import axios from "axios";
 import { toast } from "react-toastify";
-import { formatProductDisplayName, getCatalogProducts, mapCatalogListings, isUpcoming, matchesSearchText } from "@/lib/catalog";
+import {
+  formatProductDisplayName,
+  getCatalogProducts,
+  mapCatalogListings,
+  isUpcoming,
+  matchesSearchText,
+} from "@/lib/catalog";
 import { formatDeliveryRange, formatOrderNumber } from "@/lib/deliveryDisplay";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -47,8 +47,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-const menuHeading =
-  "px-3 py-1.5 text-xs font-bold tracking-widest text-brand-forest uppercase";
+const menuHeading = "px-3 py-1.5 text-xs font-bold tracking-widest text-brand-forest uppercase";
 const menuItem =
   "min-h-11 cursor-pointer gap-3 rounded-lg px-3 font-medium text-brand-charcoal motion-safe:transition-colors";
 
@@ -59,8 +58,7 @@ const links = [
   ["Our Story", "/about-us", BookOpen],
   ["Contact Us", "/contact-us", Mail],
 ] as const;
-const mobileItem =
-  "flex w-full min-h-11 items-center gap-3 rounded-lg px-3 font-medium ";
+const mobileItem = "flex w-full min-h-11 items-center gap-3 rounded-lg px-3 font-medium ";
 const api = process.env.NEXT_PUBLIC_API_URL;
 
 type SearchSuggestion = {
@@ -79,7 +77,26 @@ export function Orders({
   onSignIn?: () => void;
 }) {
   const [orders, setOrders] = useState<
-    { id: string; orderNumber: string; status: string; finalAmount: string; orderItems?: { deliveryDate: string | null; deliverySlotName: string | null; deliveryStartTime: string | null; deliveryEndTime: string | null }[]; shipments?: { shipmentNumber: number; deliveryDate: string | null; deliverySlotName: string | null; deliveryStartTime: string | null; deliveryEndTime: string | null; items: { productName: string; quantity: number }[] }[] }[]
+    {
+      id: string;
+      orderNumber: string;
+      status: string;
+      finalAmount: string;
+      orderItems?: {
+        deliveryDate: string | null;
+        deliverySlotName: string | null;
+        deliveryStartTime: string | null;
+        deliveryEndTime: string | null;
+      }[];
+      shipments?: {
+        shipmentNumber: number;
+        deliveryDate: string | null;
+        deliverySlotName: string | null;
+        deliveryStartTime: string | null;
+        deliveryEndTime: string | null;
+        items: { productName: string; quantity: number }[];
+      }[];
+    }[]
   >([]);
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -159,15 +176,40 @@ export function Orders({
                 <span className="font-bold">&#8377;{o.finalAmount}</span>
               </div>
               {o.shipments?.length ? (
-                <div className="mt-3 border-t border-brand-border pt-3 text-xs text-brand-muted"><p className="font-semibold text-brand-charcoal">{o.shipments.length} shipment{o.shipments.length === 1 ? "" : "s"}</p>{o.shipments.map((shipment) => <p key={`${o.id}-${shipment.shipmentNumber}`} className="mt-1">Shipment {shipment.shipmentNumber}: {shipment.deliveryDate ? new Date(shipment.deliveryDate).toLocaleDateString("en-IN", { dateStyle: "medium" }) : "Schedule pending"} · {shipment.deliverySlotName ?? "Pending"}</p>)}</div>
-              ) : o.orderItems?.some((item) => item.deliveryDate && item.deliverySlotName) && (
                 <div className="mt-3 border-t border-brand-border pt-3 text-xs text-brand-muted">
-                  {o.orderItems.filter((item) => item.deliveryDate && item.deliverySlotName).map((item, index) => (
-                    <p key={`${o.id}-delivery-${index}`}>
-                      Delivery: {new Date(item.deliveryDate as string).toLocaleDateString("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" })} · {item.deliverySlotName} ({formatDeliveryRange(item.deliveryStartTime, item.deliveryEndTime)})
+                  <p className="font-semibold text-brand-charcoal">
+                    {o.shipments.length} shipment{o.shipments.length === 1 ? "" : "s"}
+                  </p>
+                  {o.shipments.map((shipment) => (
+                    <p key={`${o.id}-${shipment.shipmentNumber}`} className="mt-1">
+                      Shipment {shipment.shipmentNumber}:{" "}
+                      {shipment.deliveryDate
+                        ? new Date(shipment.deliveryDate).toLocaleDateString("en-IN", {
+                            dateStyle: "medium",
+                          })
+                        : "Schedule pending"}{" "}
+                      · {shipment.deliverySlotName ?? "Pending"}
                     </p>
                   ))}
                 </div>
+              ) : (
+                o.orderItems?.some((item) => item.deliveryDate && item.deliverySlotName) && (
+                  <div className="mt-3 border-t border-brand-border pt-3 text-xs text-brand-muted">
+                    {o.orderItems
+                      .filter((item) => item.deliveryDate && item.deliverySlotName)
+                      .map((item, index) => (
+                        <p key={`${o.id}-delivery-${index}`}>
+                          Delivery:{" "}
+                          {new Date(item.deliveryDate as string).toLocaleDateString("en-IN", {
+                            dateStyle: "medium",
+                            timeZone: "Asia/Kolkata",
+                          })}{" "}
+                          · {item.deliverySlotName} (
+                          {formatDeliveryRange(item.deliveryStartTime, item.deliveryEndTime)})
+                        </p>
+                      ))}
+                  </div>
+                )
               )}
             </article>
           ))}
@@ -260,14 +302,17 @@ export function Navigation({
           params: { search: search.trim() },
           signal: controller.signal,
         });
-        const listings = mapCatalogListings(getCatalogProducts(response.data?.data))
-          .filter((item) => !isUpcoming(item.badges) && item.variants.some((variant) => variant.stock > 0));
+        const listings = mapCatalogListings(getCatalogProducts(response.data?.data)).filter(
+          (item) => !isUpcoming(item.badges) && item.variants.some((variant) => variant.stock > 0),
+        );
         const seen = new Set<string>();
         const next = listings
-          .filter((item) => matchesSearchText(
-            [item.productName, item.subProductName, item.categoryName, ...item.badges],
-            query,
-          ))
+          .filter((item) =>
+            matchesSearchText(
+              [item.productName, item.subProductName, item.categoryName, ...item.badges],
+              query,
+            ),
+          )
           .map((item): SearchSuggestion => ({
             id: item.subProductId,
             label: formatProductDisplayName(item.productName, item.subProductName),
@@ -280,9 +325,11 @@ export function Navigation({
           setActiveSuggestion(-1);
         }
       } catch {
-        if (!controller.signal.aborted && version === autocompleteVersion.current) setSuggestions([]);
+        if (!controller.signal.aborted && version === autocompleteVersion.current)
+          setSuggestions([]);
       } finally {
-        if (!controller.signal.aborted && version === autocompleteVersion.current) setSuggestionsLoading(false);
+        if (!controller.signal.aborted && version === autocompleteVersion.current)
+          setSuggestionsLoading(false);
       }
     }, 300);
 
@@ -338,8 +385,7 @@ export function Navigation({
   }
 
   async function visit(returnTo: string) {
-    if (await requireAuthentication(router, { kind: "navigate", returnTo }))
-      router.push(returnTo);
+    if (await requireAuthentication(router, { kind: "navigate", returnTo })) router.push(returnTo);
   }
   async function logout() {
     try {
@@ -364,8 +410,7 @@ export function Navigation({
             <Sheet
               open={menu === "mobile"}
               onOpenChange={(open) => {
-                if (open)
-                  setNewArrivals(home && window.location.hash === "#new");
+                if (open) setNewArrivals(home && window.location.hash === "#new");
                 setMenu(open ? "mobile" : null);
               }}
             >
@@ -374,7 +419,10 @@ export function Navigation({
                   aria-label="Menu"
                   className="group -ml-2 grid size-11 place-items-center lg:hidden"
                 >
-                  <Menu size={22} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]" />
+                  <Menu
+                    size={22}
+                    className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]"
+                  />
                 </SheetTrigger>
               </Tooltip>
               <SheetContent
@@ -424,14 +472,11 @@ export function Navigation({
                             href={href}
                             className={mobileItem}
                             aria-current={
-                              (newArrivals ? "/home#new" : pathname) === href
-                                ? "page"
-                                : undefined
+                              (newArrivals ? "/home#new" : pathname) === href ? "page" : undefined
                             }
                             onClick={() => {
                               prepareNavigation();
-                              scrollToArrivals.current =
-                                home && href === "/home#new";
+                              scrollToArrivals.current = home && href === "/home#new";
                             }}
                           >
                             <Icon />
@@ -476,9 +521,7 @@ export function Navigation({
                     </SheetClose>
                     <SheetClose
                       className={mobileItem}
-                      aria-current={
-                        pathname === "/wishlist" ? "page" : undefined
-                      }
+                      aria-current={pathname === "/wishlist" ? "page" : undefined}
                       onClick={() => {
                         prepareNavigation();
                         void visit("/wishlist");
@@ -498,30 +541,33 @@ export function Navigation({
                       <ShoppingCart />
                       Cart
                     </SheetClose>
-                    {authenticated && <SheetClose asChild>
-                      <Link
-                        href="/my-referral"
+                    {authenticated && (
+                      <SheetClose asChild>
+                        <Link
+                          href="/my-referral"
+                          className={mobileItem}
+                          aria-current={pathname === "/my-referral" ? "page" : undefined}
+                          onClick={(event) => {
+                            prepareNavigation();
+                            if (!authenticated) {
+                              event.preventDefault();
+                              void visit("/my-referral");
+                            }
+                          }}
+                        >
+                          <UsersRound />
+                          My Referrals
+                        </Link>
+                      </SheetClose>
+                    )}
+                    {authenticated && (
+                      <SheetClose
                         className={mobileItem}
-                        aria-current={
-                          pathname === "/my-referral" ? "page" : undefined
-                        }
-                        onClick={(event) => {
+                        onClick={() => {
                           prepareNavigation();
-                          if (!authenticated) {
-                            event.preventDefault();
-                            void visit("/my-referral");
-                          }
+                          void logout();
                         }}
                       >
-                        <UsersRound />
-                        My Referrals
-                      </Link>
-                    </SheetClose>}
-                    {authenticated && (
-                      <SheetClose className={mobileItem} onClick={() => {
-                        prepareNavigation();
-                        void logout();
-                      }}>
                         <LogOut />
                         Sign Out
                       </SheetClose>
@@ -549,7 +595,10 @@ export function Navigation({
                   aria-label="Menu"
                   className="group -ml-2 hidden size-11 place-items-center lg:grid"
                 >
-                  <Menu size={22} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]" />
+                  <Menu
+                    size={22}
+                    className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]"
+                  />
                 </DropdownMenuTrigger>
               </Tooltip>
               <DropdownMenuContent
@@ -560,9 +609,7 @@ export function Navigation({
                 className="max-lg:hidden w-60 max-w-[calc(100vw-1rem)] rounded-[var(--brand-radius-card)] border border-brand-forest bg-brand-cream p-2 text-brand-charcoal shadow-lg shadow-brand-forest/10 ring-0 duration-200 data-closed:slide-out-to-top-2 motion-reduce:animate-none!"
               >
                 <DropdownMenuGroup aria-label="Account">
-                  <DropdownMenuLabel className={menuHeading}>
-                    Account
-                  </DropdownMenuLabel>
+                  <DropdownMenuLabel className={menuHeading}>Account</DropdownMenuLabel>
                   {authenticated ? (
                     <>
                       <DropdownMenuItem asChild className={menuItem}>
@@ -589,9 +636,7 @@ export function Navigation({
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator className="mx-2 my-1.5 bg-brand-forest/15" />
                 <DropdownMenuGroup aria-label="Support">
-                  <DropdownMenuLabel className={menuHeading}>
-                    Support
-                  </DropdownMenuLabel>
+                  <DropdownMenuLabel className={menuHeading}>Support</DropdownMenuLabel>
                   <DropdownMenuItem asChild className={menuItem}>
                     <Link href="/contact-us" onClick={prepareNavigation}>
                       <Headset className="size-[18px] text-brand-forest" />
@@ -656,7 +701,10 @@ export function Navigation({
                   className="group grid size-11 place-items-center"
                   onClick={() => visit("/wishlist")}
                 >
-                  <Heart size={22} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]" />
+                  <Heart
+                    size={22}
+                    className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]"
+                  />
                 </button>
               </Tooltip>
               <Tooltip label="My Profile">
@@ -683,7 +731,10 @@ export function Navigation({
                   aria-label={"Cart, " + count + " items"}
                   onClick={() => visit("/cart")}
                 >
-                  <ShoppingCart size={22} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]" />
+                  <ShoppingCart
+                    size={22}
+                    className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:scale-[1.15]"
+                  />
                   {count > 0 && (
                     <span
                       key={count}
@@ -696,122 +747,142 @@ export function Navigation({
               </Tooltip>
             </div>
           </div>
-          {showSearch && <form
-            ref={searchBoxRef}
-            role="search"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (activeSuggestion >= 0 && suggestions[activeSuggestion]) {
-                selectSuggestion(suggestions[activeSuggestion]);
-                return;
-              }
-              submittedQuery.current = search.trim();
-              setSubmittedQueryState(search.trim());
-              closeSuggestions();
-              const query = search.trim();
-              if (!query) {
-                event.currentTarget.querySelector("input")?.focus();
-                return;
-              }
-              if (onSearch) onSearch();
-              else {
-                window.history.replaceState(
-                  null,
-                  "",
-                  "/home?q=" + encodeURIComponent(query),
-                );
-              }
-            }}
-            className="relative mx-auto mb-2.5 flex w-[calc(100%-2rem)] max-w-[44rem] items-center rounded-[var(--brand-radius-control)] border border-[var(--brand-border-subtle)] bg-brand-cream transition-colors lg:mb-3"
-          >
-            <input
-              id="catalog-search"
-              type="text"
-              aria-label="Search products and categories"
-              role="combobox"
-              aria-autocomplete="list"
-              aria-expanded={suggestionsOpen}
-              aria-controls="catalog-search-suggestions"
-              aria-activedescendant={activeSuggestion >= 0 ? `catalog-suggestion-${activeSuggestion}` : undefined}
-              placeholder="Search products and categories"
-              value={search}
-              onChange={(e) => {
-                const value = e.target.value;
-                if (submittedQuery.current !== null && value.trim() !== submittedQuery.current) {
-                  submittedQuery.current = null;
-                  setSubmittedQueryState(null);
+          {showSearch && (
+            <form
+              ref={searchBoxRef}
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (activeSuggestion >= 0 && suggestions[activeSuggestion]) {
+                  selectSuggestion(suggestions[activeSuggestion]);
+                  return;
                 }
-                if (value.trim().length < 2) closeSuggestions();
-                setSearch(value);
-                onSearchChange?.(value);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown" && suggestions.length) {
-                  event.preventDefault();
-                  setActiveSuggestion((index) => (index + 1) % suggestions.length);
-                } else if (event.key === "ArrowUp" && suggestions.length) {
-                  event.preventDefault();
-                  setActiveSuggestion((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
-                } else if (event.key === "Escape") {
-                  closeSuggestions();
+                submittedQuery.current = search.trim();
+                setSubmittedQueryState(search.trim());
+                closeSuggestions();
+                const query = search.trim();
+                if (!query) {
+                  event.currentTarget.querySelector("input")?.focus();
+                  return;
+                }
+                if (onSearch) onSearch();
+                else {
+                  window.history.replaceState(null, "", "/home?q=" + encodeURIComponent(query));
                 }
               }}
-              className="h-11 min-w-0 flex-1 bg-transparent px-3 text-base text-brand-charcoal outline-none transition-colors placeholder:text-sm placeholder:text-brand-charcoal/70 focus:bg-white/40 sm:px-5 sm:placeholder:text-base"
-            />
-            {search && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={clearSearch}
-                className="mr-1 grid size-9 shrink-0 place-items-center rounded-full text-brand-forest transition-colors hover:bg-brand-forest/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-forest/30"
-              >
-                <X size={16} aria-hidden />
-              </button>
-            )}
-            <Button
-              type="submit"
-              aria-label="Search"
-              variant="gold"
-              className="-m-px ml-0 h-11 rounded-l-none rounded-r-[var(--brand-radius-control)] px-3.5 font-semibold sm:px-6"
+              className="relative mx-auto mb-2.5 flex w-[calc(100%-2rem)] max-w-[44rem] items-center rounded-[var(--brand-radius-control)] border border-[var(--brand-border-subtle)] bg-brand-cream transition-colors lg:mb-3"
             >
-              <Search size={18} />
-              <span className="hidden sm:inline">Search</span>
-            </Button>
-            {pathname !== "/wishlist" && suggestionsOpen && submittedQueryState !== search.trim() && (
-              <div
-                id="catalog-search-suggestions"
-                role="listbox"
-                className="absolute inset-x-0 top-[calc(100%+0.4rem)] z-50 overflow-hidden rounded-xl border border-brand-border bg-white p-1.5 text-left shadow-lg shadow-brand-forest/10 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-150"
+              <input
+                id="catalog-search"
+                type="text"
+                aria-label="Search products and categories"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={suggestionsOpen}
+                aria-controls="catalog-search-suggestions"
+                aria-activedescendant={
+                  activeSuggestion >= 0 ? `catalog-suggestion-${activeSuggestion}` : undefined
+                }
+                placeholder="Search products and categories"
+                value={search}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (submittedQuery.current !== null && value.trim() !== submittedQuery.current) {
+                    submittedQuery.current = null;
+                    setSubmittedQueryState(null);
+                  }
+                  if (value.trim().length < 2) closeSuggestions();
+                  setSearch(value);
+                  onSearchChange?.(value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowDown" && suggestions.length) {
+                    event.preventDefault();
+                    setActiveSuggestion((index) => (index + 1) % suggestions.length);
+                  } else if (event.key === "ArrowUp" && suggestions.length) {
+                    event.preventDefault();
+                    setActiveSuggestion((index) =>
+                      index <= 0 ? suggestions.length - 1 : index - 1,
+                    );
+                  } else if (event.key === "Escape") {
+                    closeSuggestions();
+                  }
+                }}
+                className="h-11 min-w-0 flex-1 bg-transparent px-3 text-base text-brand-charcoal outline-none transition-colors placeholder:text-sm placeholder:text-brand-charcoal/70 focus:bg-white/40 sm:px-5 sm:placeholder:text-base"
+              />
+              {search && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={clearSearch}
+                  className="mr-1 grid size-9 shrink-0 place-items-center rounded-full text-brand-forest transition-colors hover:bg-brand-forest/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-forest/30"
+                >
+                  <X size={16} aria-hidden />
+                </button>
+              )}
+              <Button
+                type="submit"
+                aria-label="Search"
+                variant="gold"
+                className="-m-px ml-0 h-11 rounded-l-none rounded-r-[var(--brand-radius-control)] px-3.5 font-semibold sm:px-6"
               >
-                {suggestionsLoading && (
-                  <div className="space-y-3 px-3 py-3" role="status" aria-label="Loading search suggestions">
-                    {Array.from({ length: 3 }, (_, index) => (
-                      <div className="flex items-center gap-3" key={index}>
-                        <Skeleton className="size-10 shrink-0 rounded-lg" />
-                        <div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-3 w-4/5" /><Skeleton className="h-2.5 w-2/5" /></div>
+                <Search size={18} />
+                <span className="hidden sm:inline">Search</span>
+              </Button>
+              {pathname !== "/wishlist" &&
+                suggestionsOpen &&
+                submittedQueryState !== search.trim() && (
+                  <div
+                    id="catalog-search-suggestions"
+                    role="listbox"
+                    className="absolute inset-x-0 top-[calc(100%+0.4rem)] z-50 overflow-hidden rounded-xl border border-brand-border bg-white p-1.5 text-left shadow-lg shadow-brand-forest/10 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 motion-safe:duration-150"
+                  >
+                    {suggestionsLoading && (
+                      <div
+                        className="space-y-3 px-3 py-3"
+                        role="status"
+                        aria-label="Loading search suggestions"
+                      >
+                        {Array.from({ length: 3 }, (_, index) => (
+                          <div className="flex items-center gap-3" key={index}>
+                            <Skeleton className="size-10 shrink-0 rounded-lg" />
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <Skeleton className="h-3 w-4/5" />
+                              <Skeleton className="h-2.5 w-2/5" />
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    ))}
+                    )}
+                    {!suggestionsLoading &&
+                      suggestions.map((suggestion, index) => (
+                        <button
+                          key={suggestion.id}
+                          id={`catalog-suggestion-${index}`}
+                          type="button"
+                          role="option"
+                          aria-selected={activeSuggestion === index}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => selectSuggestion(suggestion)}
+                          className={`flex min-h-11 w-full items-center rounded-lg px-3 text-sm font-medium text-brand-charcoal transition-colors ${activeSuggestion === index ? "bg-brand-cream text-brand-forest" : "hover:bg-brand-cream hover:text-brand-forest"}`}
+                        >
+                          <Search
+                            size={15}
+                            className="mr-2 shrink-0 text-brand-forest"
+                            aria-hidden
+                          />
+                          <span className="truncate">{suggestion.label}</span>
+                        </button>
+                      ))}
+                    {!suggestionsLoading && suggestions.length === 0 && (
+                      <p className="px-3 py-3 text-sm text-brand-muted">
+                        No matching products found.
+                      </p>
+                    )}
                   </div>
                 )}
-                {!suggestionsLoading && suggestions.map((suggestion, index) => (
-                  <button
-                    key={suggestion.id}
-                    id={`catalog-suggestion-${index}`}
-                    type="button"
-                    role="option"
-                    aria-selected={activeSuggestion === index}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => selectSuggestion(suggestion)}
-                    className={`flex min-h-11 w-full items-center rounded-lg px-3 text-sm font-medium text-brand-charcoal transition-colors ${activeSuggestion === index ? "bg-brand-cream text-brand-forest" : "hover:bg-brand-cream hover:text-brand-forest"}`}
-                  >
-                    <Search size={15} className="mr-2 shrink-0 text-brand-forest" aria-hidden />
-                    <span className="truncate">{suggestion.label}</span>
-                  </button>
-                ))}
-                {!suggestionsLoading && suggestions.length === 0 && <p className="px-3 py-3 text-sm text-brand-muted">No matching products found.</p>}
-              </div>
-            )}
-          </form>}
+            </form>
+          )}
         </header>
       </TooltipProvider>
       {home && (

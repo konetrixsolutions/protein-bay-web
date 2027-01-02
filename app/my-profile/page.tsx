@@ -1,11 +1,6 @@
 "use client";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -46,7 +41,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { addressFormSchema, type AddressFormValues, type ValidAddressFormValues } from "./address-schema";
+import {
+  addressFormSchema,
+  type AddressFormValues,
+  type ValidAddressFormValues,
+} from "./address-schema";
 
 const LocationPicker = dynamic(() => import("@/components/address/LocationPicker"), {
   ssr: false,
@@ -99,9 +98,7 @@ const EMPTY_ADDRESS: AddressFormValues = {
 };
 
 const getErrorMessage = (error: unknown, fallback: string) =>
-  axios.isAxiosError(error)
-    ? error.response?.data?.message || fallback
-    : fallback;
+  axios.isAxiosError(error) ? error.response?.data?.message || fallback : fallback;
 
 const formatAddress = (address: Address) =>
   [
@@ -131,7 +128,11 @@ const Field = ({
       {label} {required && <span className="text-destructive">*</span>}
     </span>
     {children}
-    {error && <span role="alert" className="mt-1 block text-xs font-medium text-destructive">{error}</span>}
+    {error && (
+      <span role="alert" className="mt-1 block text-xs font-medium text-destructive">
+        {error}
+      </span>
+    )}
   </label>
 );
 
@@ -140,7 +141,13 @@ const MyProfile = () => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [profileError, setProfileError] = useState("");
-  const { control, setValue, reset, handleSubmit, formState: { errors, isValid } } = useForm<AddressFormValues, unknown, ValidAddressFormValues>({
+  const {
+    control,
+    setValue,
+    reset,
+    handleSubmit,
+    formState: { errors, isValid },
+  } = useForm<AddressFormValues, unknown, ValidAddressFormValues>({
     resolver: zodResolver(addressFormSchema),
     defaultValues: EMPTY_ADDRESS,
     mode: "onTouched",
@@ -152,9 +159,7 @@ const MyProfile = () => {
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [savingAddress, setSavingAddress] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [deletingAddressId, setDeletingAddressId] = useState<string | null>(
-    null,
-  );
+  const [deletingAddressId, setDeletingAddressId] = useState<string | null>(null);
   const locationConfirmed = addressForm.locationConfirmed;
 
   useEffect(() => {
@@ -197,13 +202,14 @@ const MyProfile = () => {
     reset({
       ...EMPTY_ADDRESS,
       ...address,
-      label: presetLabel ? address.label as AddressFormValues["label"] : "Other",
+      label: presetLabel ? (address.label as AddressFormValues["label"]) : "Other",
       addressLine2: address.addressLine2 || "",
       landmark: address.landmark || "",
       customLabel: presetLabel ? "" : address.label,
       latitude: Number(address.latitude),
       longitude: Number(address.longitude),
-      locationConfirmed: Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude)),
+      locationConfirmed:
+        Number.isFinite(Number(address.latitude)) && Number.isFinite(Number(address.longitude)),
     });
     setEditingAddressId(address.id);
     setShowAddressForm(true);
@@ -249,13 +255,9 @@ const MyProfile = () => {
             "Location permission was denied. Allow access in your browser settings and try again.",
           );
         } else if (error.code === error.TIMEOUT) {
-          toast.error(
-            "Location request timed out. Please click ‘Use current location’ again.",
-          );
+          toast.error("Location request timed out. Please click ‘Use current location’ again.");
         } else {
-          toast.error(
-            "We could not find your location. Check your device settings and try again.",
-          );
+          toast.error("We could not find your location. Check your device settings and try again.");
         }
       },
       { enableHighAccuracy: true, timeout: 10000 },
@@ -289,9 +291,7 @@ const MyProfile = () => {
       Number(addressForm.longitude) < -180 ||
       Number(addressForm.longitude) > 180
     ) {
-      toast.error(
-        "Delivery location is required. Click ‘Use current location’ before saving.",
-      );
+      toast.error("Delivery location is required. Click ‘Use current location’ before saving.");
       return false;
     }
     return true;
@@ -329,18 +329,14 @@ const MyProfile = () => {
       const savedAddress = response.data?.data || {};
       setProfile((current) => {
         if (!current) return current;
-        const savedId =
-          savedAddress.id || editingAddressId || crypto.randomUUID();
+        const savedId = savedAddress.id || editingAddressId || crypto.randomUUID();
         const addresses = editingAddressId
           ? current.addresses.map((address) =>
               address.id === editingAddressId
                 ? { ...address, ...payload, ...savedAddress }
                 : address,
             )
-          : [
-              ...current.addresses,
-              { ...payload, ...savedAddress, id: savedId },
-            ];
+          : [...current.addresses, { ...payload, ...savedAddress, id: savedId }];
         return {
           ...current,
           addresses: values.isDefault
@@ -373,9 +369,7 @@ const MyProfile = () => {
         current
           ? {
               ...current,
-              addresses: current.addresses.filter(
-                (address) => address.id !== addressId,
-              ),
+              addresses: current.addresses.filter((address) => address.id !== addressId),
             }
           : current,
       );
@@ -434,26 +428,40 @@ const MyProfile = () => {
         </div>
         <div className="mb-6 flex flex-col gap-3 border-b border-brand-border pb-5 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:pb-6">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-forest">Your account</p>
-            <h1 className="mt-1 text-3xl font-bold tracking-tight text-brand-charcoal sm:text-4xl 2xl:text-[2.75rem]">My Profile</h1>
-            <p className="mt-2 max-w-xl text-base leading-6 text-brand-charcoal/75">Manage your personal information and delivery addresses.</p>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-forest">
+              Your account
+            </p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-brand-charcoal sm:text-4xl 2xl:text-[2.75rem]">
+              My Profile
+            </h1>
+            <p className="mt-2 max-w-xl text-base leading-6 text-brand-charcoal/75">
+              Manage your personal information and delivery addresses.
+            </p>
           </div>
         </div>
         <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(320px,0.78fr)_minmax(0,1.22fr)] xl:gap-6 2xl:gap-8">
           <section className="min-w-0 rounded-[24px] border border-brand-border bg-white p-5 shadow-[0_8px_26px_rgba(39,42,35,0.07)] sm:p-7 2xl:p-8">
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3">
-                <span className="grid size-11 place-items-center rounded-2xl bg-brand-forest/8 text-brand-forest"><CircleUserRound size={22} /></span>
+                <span className="grid size-11 place-items-center rounded-2xl bg-brand-forest/8 text-brand-forest">
+                  <CircleUserRound size={22} />
+                </span>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-forest">Account details</p>
-                  <h2 className="mt-1 text-xl font-bold text-brand-charcoal">Personal information</h2>
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-forest">
+                    Account details
+                  </p>
+                  <h2 className="mt-1 text-xl font-bold text-brand-charcoal">
+                    Personal information
+                  </h2>
                 </div>
               </div>
             </div>
             <div className="mt-6 divide-y divide-brand-border rounded-2xl border border-brand-border bg-brand-cream/55 px-4">
               <div className="py-4">
                 <p className="text-sm font-semibold text-brand-charcoal/70">Full name</p>
-                <p className="mt-1 break-words text-lg font-bold text-brand-charcoal">{profile.name}</p>
+                <p className="mt-1 break-words text-lg font-bold text-brand-charcoal">
+                  {profile.name}
+                </p>
               </div>
               <div className="py-4">
                 <p className="text-sm font-semibold text-brand-charcoal/70">Mobile number</p>
@@ -461,33 +469,45 @@ const MyProfile = () => {
               </div>
               <div className="py-4">
                 <p className="text-sm font-semibold text-brand-charcoal/70">Referral code</p>
-                <p className="mt-1 break-all text-lg font-bold tracking-wide text-brand-charcoal">{profile.referralCode || "No referral code yet"}</p>
+                <p className="mt-1 break-all text-lg font-bold tracking-wide text-brand-charcoal">
+                  {profile.referralCode || "No referral code yet"}
+                </p>
               </div>
             </div>
             <div className="mt-4 rounded-xl bg-brand-forest/5 px-4 py-3 text-sm leading-5 text-brand-charcoal/75">
-              Your personal details are managed securely. You can update your saved delivery addresses here.
+              Your personal details are managed securely. You can update your saved delivery
+              addresses here.
             </div>
           </section>
           <section className="min-w-0 rounded-[24px] border border-brand-border bg-white p-5 shadow-[0_8px_26px_rgba(39,42,35,0.07)] sm:p-7 2xl:p-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
-                <span className="grid size-11 place-items-center rounded-2xl bg-brand-forest/8 text-brand-forest"><MapPin size={21} /></span>
+                <span className="grid size-11 place-items-center rounded-2xl bg-brand-forest/8 text-brand-forest">
+                  <MapPin size={21} />
+                </span>
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-forest">Delivery preferences</p>
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-brand-forest">
+                    Delivery preferences
+                  </p>
                   <h2 className="mt-1 text-xl font-bold text-brand-charcoal">Saved addresses</h2>
-                  <p className="mt-1 text-sm text-brand-charcoal/70">{profile.addresses.length} saved {profile.addresses.length === 1 ? "address" : "addresses"}</p>
+                  <p className="mt-1 text-sm text-brand-charcoal/70">
+                    {profile.addresses.length} saved{" "}
+                    {profile.addresses.length === 1 ? "address" : "addresses"}
+                  </p>
                 </div>
               </div>
-              <Button variant="gold" className="min-h-11 self-start rounded-xl px-4 sm:self-auto" onClick={openNewAddress}>
+              <Button
+                variant="gold"
+                className="min-h-11 self-start rounded-xl px-4 sm:self-auto"
+                onClick={openNewAddress}
+              >
                 <Plus size={16} /> Add address
               </Button>
             </div>
             {profile.addresses.length === 0 ? (
               <div className="mt-6 rounded-2xl border border-dashed border-brand-border bg-brand-cream px-5 py-8 text-center">
                 <MapPin className="mx-auto text-brand-forest" size={28} />
-                <h3 className="mt-3 font-bold text-brand-charcoal">
-                  No saved addresses
-                </h3>
+                <h3 className="mt-3 font-bold text-brand-charcoal">No saved addresses</h3>
                 <p className="mt-1 text-sm text-brand-charcoal/70">
                   Add one now for a faster checkout.
                 </p>
@@ -509,7 +529,13 @@ const MyProfile = () => {
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 gap-3">
                         <div className="mt-0.5 grid size-11 shrink-0 place-items-center rounded-2xl border border-brand-forest/10 bg-brand-forest/8 text-brand-forest">
-                          {address.label.toLowerCase() === "home" ? <Home size={19} /> : address.label.toLowerCase() === "work" ? <BriefcaseBusiness size={19} /> : <MapPin size={19} />}
+                          {address.label.toLowerCase() === "home" ? (
+                            <Home size={19} />
+                          ) : address.label.toLowerCase() === "work" ? (
+                            <BriefcaseBusiness size={19} />
+                          ) : (
+                            <MapPin size={19} />
+                          )}
                         </div>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
@@ -573,9 +599,7 @@ const MyProfile = () => {
             This address will be removed from your saved delivery addresses.
           </AlertDialogDescription>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={!!deletingAddressId}>
-              Cancel
-            </AlertDialogCancel>
+            <AlertDialogCancel disabled={!!deletingAddressId}>Cancel</AlertDialogCancel>
             <Button
               disabled={!!deletingAddressId}
               className="border-destructive bg-destructive text-white"
@@ -607,12 +631,8 @@ const MyProfile = () => {
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-brand-muted">
                 {editingAddressId ? "Edit address" : "New address"}
               </p>
-              <DialogTitle className="mt-1 text-xl font-bold">
-                Where should we deliver?
-              </DialogTitle>
-              <DialogDescription>
-                Keep your delivery details ready for checkout.
-              </DialogDescription>
+              <DialogTitle className="mt-1 text-xl font-bold">Where should we deliver?</DialogTitle>
+              <DialogDescription>Keep your delivery details ready for checkout.</DialogDescription>
             </div>
             <button
               type="button"
@@ -629,11 +649,20 @@ const MyProfile = () => {
               <p className="mb-1 flex items-center gap-2 text-sm font-bold text-brand-charcoal">
                 <Navigation size={16} className="text-brand-forest" /> Delivery Location
               </p>
-              <p className="mb-4 text-sm text-brand-muted">Search or pin the exact place where this address should be delivered.</p>
+              <p className="mb-4 text-sm text-brand-muted">
+                Search or pin the exact place where this address should be delivered.
+              </p>
               <LocationPicker
                 key={editingAddressId ?? "new-address"}
                 autoDetectLocation={!editingAddressId}
-                value={editingAddressId || (addressForm.latitude !== 0 && addressForm.longitude !== 0) ? { latitude: Number(addressForm.latitude), longitude: Number(addressForm.longitude) } : null}
+                value={
+                  editingAddressId || (addressForm.latitude !== 0 && addressForm.longitude !== 0)
+                    ? {
+                        latitude: Number(addressForm.latitude),
+                        longitude: Number(addressForm.longitude),
+                      }
+                    : null
+                }
                 onChange={(coordinates) => {
                   updateField("latitude", coordinates.latitude);
                   updateField("longitude", coordinates.longitude);
@@ -643,8 +672,14 @@ const MyProfile = () => {
                   updateField("locationConfirmed", true);
                 }}
               />
-              {errors.locationConfirmed?.message && <p role="alert" className="mt-2 text-sm font-medium text-destructive">{errors.locationConfirmed.message}</p>}
-              {locationConfirmed && <p className="mt-2 text-xs font-semibold text-brand-forest">Location confirmed.</p>}
+              {errors.locationConfirmed?.message && (
+                <p role="alert" className="mt-2 text-sm font-medium text-destructive">
+                  {errors.locationConfirmed.message}
+                </p>
+              )}
+              {locationConfirmed && (
+                <p className="mt-2 text-xs font-semibold text-brand-forest">Location confirmed.</p>
+              )}
             </div>
             <h3 className="pt-1 text-base font-bold text-brand-charcoal">Address Details</h3>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -653,10 +688,30 @@ const MyProfile = () => {
                   <SelectTrigger className="h-11 w-full rounded-xl border-brand-border bg-white px-3 text-sm font-normal text-brand-charcoal data-[size=default]:h-11 data-placeholder:text-brand-muted focus:border-brand-forest focus:ring-2 focus:ring-brand-forest/20">
                     <SelectValue placeholder="Choose a label" />
                   </SelectTrigger>
-                  <SelectContent position="popper" align="start" sideOffset={4} className="address-label-select-content w-[var(--radix-select-trigger-width)] border border-brand-border bg-white p-1 text-brand-charcoal shadow-lg">
-                    <SelectItem value="Home" className="address-label-select-item min-h-11 rounded-lg px-3 py-2 text-sm font-normal"><span className="address-label-select-text">Home</span></SelectItem>
-                    <SelectItem value="Work" className="address-label-select-item min-h-11 rounded-lg px-3 py-2 text-sm font-normal"><span className="address-label-select-text">Work</span></SelectItem>
-                    <SelectItem value="Other" className="address-label-select-item min-h-11 rounded-lg px-3 py-2 text-sm font-normal"><span className="address-label-select-text">Other</span></SelectItem>
+                  <SelectContent
+                    position="popper"
+                    align="start"
+                    sideOffset={4}
+                    className="address-label-select-content w-[var(--radix-select-trigger-width)] border border-brand-border bg-white p-1 text-brand-charcoal shadow-lg"
+                  >
+                    <SelectItem
+                      value="Home"
+                      className="address-label-select-item min-h-11 rounded-lg px-3 py-2 text-sm font-normal"
+                    >
+                      <span className="address-label-select-text">Home</span>
+                    </SelectItem>
+                    <SelectItem
+                      value="Work"
+                      className="address-label-select-item min-h-11 rounded-lg px-3 py-2 text-sm font-normal"
+                    >
+                      <span className="address-label-select-text">Work</span>
+                    </SelectItem>
+                    <SelectItem
+                      value="Other"
+                      className="address-label-select-item min-h-11 rounded-lg px-3 py-2 text-sm font-normal"
+                    >
+                      <span className="address-label-select-text">Other</span>
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </Field>
@@ -673,9 +728,7 @@ const MyProfile = () => {
               <Field label="Recipient name" required error={errors.recipientName?.message}>
                 <Input
                   value={addressForm.recipientName}
-                  onChange={(event) =>
-                    updateField("recipientName", event.target.value)
-                  }
+                  onChange={(event) => updateField("recipientName", event.target.value)}
                   placeholder="Full name"
                 />
               </Field>
@@ -687,10 +740,7 @@ const MyProfile = () => {
                   maxLength={10}
                   inputMode="numeric"
                   onChange={(event) =>
-                    updateField(
-                      "recipientMobile",
-                      event.target.value.replace(/\D/g, ""),
-                    )
+                    updateField("recipientMobile", event.target.value.replace(/\D/g, ""))
                   }
                   placeholder="10-digit mobile number"
                 />
@@ -701,10 +751,7 @@ const MyProfile = () => {
                   maxLength={6}
                   inputMode="numeric"
                   onChange={(event) =>
-                    updateField(
-                      "pincode",
-                      event.target.value.replace(/\D/g, ""),
-                    )
+                    updateField("pincode", event.target.value.replace(/\D/g, ""))
                   }
                   placeholder="6-digit pincode"
                 />
@@ -713,9 +760,7 @@ const MyProfile = () => {
             <Field label="Address line 1" required error={errors.addressLine1?.message}>
               <Input
                 value={addressForm.addressLine1}
-                onChange={(event) =>
-                  updateField("addressLine1", event.target.value)
-                }
+                onChange={(event) => updateField("addressLine1", event.target.value)}
                 placeholder="House no., building, street"
               />
             </Field>
@@ -723,18 +768,14 @@ const MyProfile = () => {
               <Field label="Address line 2" error={errors.addressLine2?.message}>
                 <Input
                   value={addressForm.addressLine2}
-                  onChange={(event) =>
-                    updateField("addressLine2", event.target.value)
-                  }
+                  onChange={(event) => updateField("addressLine2", event.target.value)}
                   placeholder="Area, apartment (optional)"
                 />
               </Field>
               <Field label="Landmark" error={errors.landmark?.message}>
                 <Input
                   value={addressForm.landmark}
-                  onChange={(event) =>
-                    updateField("landmark", event.target.value)
-                  }
+                  onChange={(event) => updateField("landmark", event.target.value)}
                   placeholder="Nearby landmark (optional)"
                 />
               </Field>
@@ -758,15 +799,17 @@ const MyProfile = () => {
             <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold text-brand-charcoal">
               <Checkbox
                 checked={Boolean(addressForm.isDefault)}
-                onCheckedChange={(checked) =>
-                  updateField("isDefault", checked === true)
-                }
+                onCheckedChange={(checked) => updateField("isDefault", checked === true)}
                 className="h-5 w-5 border-brand-forest text-white data-[state=checked]:border-brand-forest data-[state=checked]:bg-brand-forest focus-visible:ring-2 focus-visible:ring-brand-forest/30 focus-visible:ring-offset-2"
               />{" "}
               Make this my default address
             </label>
             <div className="flex flex-col-reverse gap-3 border-t border-brand-border pt-5 sm:flex-row sm:justify-end">
-              {!isValid && <p className="mr-auto self-center text-xs text-brand-muted">Complete the required fields and confirm a delivery location to save.</p>}
+              {!isValid && (
+                <p className="mr-auto self-center text-xs text-brand-muted">
+                  Complete the required fields and confirm a delivery location to save.
+                </p>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -776,9 +819,7 @@ const MyProfile = () => {
                 Cancel
               </Button>
               <Button type="submit" variant="gold" disabled={savingAddress || !isValid}>
-                {savingAddress && (
-                  <Loader2 className="animate-spin" size={16} />
-                )}
+                {savingAddress && <Loader2 className="animate-spin" size={16} />}
                 {savingAddress ? (
                   "Saving address..."
                 ) : editingAddressId ? (

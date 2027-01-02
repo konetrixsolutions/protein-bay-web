@@ -2,15 +2,15 @@
 
 ## Blocking matrix
 
-| Check | Blocking policy | Nonblocking / visibility |
-|---|---|---|
-| Gitleaks | Any detected secret candidate or scanner/error/output failure | No allowlist, baseline, or historical exception |
-| npm audit | High or Critical; execution, registry, JSON, graph, manifest, or lock inconsistency | Moderate, Low, and Informational findings remain visible |
-| Semgrep CE | Every finding from the approved local blocking rules; parser, engine, coverage or result errors | Existing or legitimate framework patterns may require narrowly reviewed rule changes |
-| actionlint | Any workflow validation error or scanner failure | Diagnostics are displayed |
-| zizmor | High severity or explicit workflow security policy violation | Medium/Low do not block solely by severity |
-| Workflow policy | Any trigger, permission, action pin, skip, gate or command contract violation | No ignore comments or failure suppression |
-| Final gate | Anything other than success from every mandatory job | Missing, cancelled, skipped or neutral results fail |
+| Check           | Blocking policy                                                                                 | Nonblocking / visibility                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Gitleaks        | Any detected secret candidate or scanner/error/output failure                                   | No allowlist, baseline, or historical exception                                      |
+| npm audit       | High or Critical; execution, registry, JSON, graph, manifest, or lock inconsistency             | Moderate, Low, and Informational findings remain visible                             |
+| Semgrep CE      | Every finding from the approved local blocking rules; parser, engine, coverage or result errors | Existing or legitimate framework patterns may require narrowly reviewed rule changes |
+| actionlint      | Any workflow validation error or scanner failure                                                | Diagnostics are displayed                                                            |
+| zizmor          | High severity or explicit workflow security policy violation                                    | Medium/Low do not block solely by severity                                           |
+| Workflow policy | Any trigger, permission, action pin, skip, gate or command contract violation                   | No ignore comments or failure suppression                                            |
+| Final gate      | Anything other than success from every mandatory job                                            | Missing, cancelled, skipped or neutral results fail                                  |
 
 No security finding is automatically suppressed. Changes to security rules, scripts, workflow contracts or tool pins require independent review.
 

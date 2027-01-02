@@ -8,10 +8,7 @@ const FeatureStrip = () => {
           const Icon = item.icon;
 
           return (
-            <div
-              key={item.title}
-              className="flex flex-col items-center text-center"
-            >
+            <div key={item.title} className="flex flex-col items-center text-center">
               {/* Icon */}
 
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 backdrop-blur-sm transition-all duration-300">
@@ -20,9 +17,7 @@ const FeatureStrip = () => {
 
               {/* Title */}
 
-              <h3 className="mt-3 text-sm font-semibold sm:text-lg">
-                {item.title}
-              </h3>
+              <h3 className="mt-3 text-sm font-semibold sm:text-lg">{item.title}</h3>
             </div>
           );
         })}

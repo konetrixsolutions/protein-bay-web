@@ -37,8 +37,7 @@ type ClientRouter = {
 };
 
 export const hasAuthSession = () =>
-  typeof window !== "undefined" &&
-  window.localStorage.getItem(AUTH_SESSION_KEY) === "true";
+  typeof window !== "undefined" && window.localStorage.getItem(AUTH_SESSION_KEY) === "true";
 
 export const getAuthStatus = () => authStatus;
 
@@ -87,7 +86,12 @@ const installRefreshInterceptor = () => {
         return Promise.reject(error);
       }
       const config = error.config as RetriableRequestConfig | undefined;
-      if (!config || config._authRetry || isAuthenticationEndpoint(config.url) || !isProtectedEndpoint(config.url)) {
+      if (
+        !config ||
+        config._authRetry ||
+        isAuthenticationEndpoint(config.url) ||
+        !isProtectedEndpoint(config.url)
+      ) {
         return Promise.reject(error);
       }
       if (!(await refreshAuthSession())) {
@@ -115,7 +119,8 @@ export const checkAuthSession = async () => {
           try {
             await axios.get(`${API_URL}/auth/profile`, { withCredentials: true });
             setAuthStatus("authenticated");
-            if (typeof window !== "undefined") window.localStorage.setItem(AUTH_SESSION_KEY, "true");
+            if (typeof window !== "undefined")
+              window.localStorage.setItem(AUTH_SESSION_KEY, "true");
             return true;
           } catch {
             // The refresh session may have been revoked between requests.
@@ -134,8 +139,7 @@ export const checkAuthSession = async () => {
 
 installRefreshInterceptor();
 
-export const currentReturnPath = () =>
-  `${window.location.pathname}${window.location.search}`;
+export const currentReturnPath = () => `${window.location.pathname}${window.location.search}`;
 
 export const requireAuthentication = async (
   router: ClientRouter,
@@ -152,30 +156,19 @@ export const requireAuthentication = async (
     return false;
   }
 
-  window.sessionStorage.setItem(
-    PENDING_AUTH_ACTION_KEY,
-    JSON.stringify(action),
-  );
+  window.sessionStorage.setItem(PENDING_AUTH_ACTION_KEY, JSON.stringify(action));
   router.push("/auth/login");
   return false;
 };
 
-export const redirectToLogin = (
-  router: ClientRouter,
-  action: PendingAuthAction,
-) => {
+export const redirectToLogin = (router: ClientRouter, action: PendingAuthAction) => {
   clearAuthSession();
-  window.sessionStorage.setItem(
-    PENDING_AUTH_ACTION_KEY,
-    JSON.stringify(action),
-  );
+  window.sessionStorage.setItem(PENDING_AUTH_ACTION_KEY, JSON.stringify(action));
   router.push("/auth/login");
 };
 
 export const consumePendingAuthAction = (): PendingAuthAction | null => {
-  const serializedAction = window.sessionStorage.getItem(
-    PENDING_AUTH_ACTION_KEY,
-  );
+  const serializedAction = window.sessionStorage.getItem(PENDING_AUTH_ACTION_KEY);
   window.sessionStorage.removeItem(PENDING_AUTH_ACTION_KEY);
 
   if (!serializedAction) {
@@ -193,8 +186,7 @@ export const consumePendingAuthAction = (): PendingAuthAction | null => {
     typeof pendingAction.productVariantId === "string" &&
     typeof pendingAction.quantity === "number" &&
     (pendingAction.mode === "add" || pendingAction.mode === "set") &&
-    (pendingAction.cartItemId === undefined ||
-      typeof pendingAction.cartItemId === "string") &&
+    (pendingAction.cartItemId === undefined || typeof pendingAction.cartItemId === "string") &&
     typeof pendingAction.returnTo === "string"
   ) {
     return pendingAction as PendingAuthAction;

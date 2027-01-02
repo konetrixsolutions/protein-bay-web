@@ -5,13 +5,7 @@ import { Tooltip as Primitive } from "radix-ui";
 
 export const TooltipProvider = Primitive.Provider;
 
-export function Tooltip({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactElement;
-}) {
+export function Tooltip({ label, children }: { label: string; children: ReactElement }) {
   return (
     <Primitive.Root>
       <Primitive.Trigger asChild>{children}</Primitive.Trigger>

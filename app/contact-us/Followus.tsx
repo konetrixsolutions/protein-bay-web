@@ -25,9 +25,7 @@ const FollowUs = () => {
         Stay Connected
       </p>
 
-      <h2 className="mt-1 text-xl font-bold tracking-tight text-brand-charcoal">
-        Follow Us
-      </h2>
+      <h2 className="mt-1 text-xl font-bold tracking-tight text-brand-charcoal">Follow Us</h2>
 
       <p className="mt-1 text-xs leading-5 text-brand-charcoal/70">
         Stay connected with us for new products, updates and offers.
@@ -45,7 +43,11 @@ const FollowUs = () => {
             rel="noopener noreferrer"
             className="group flex h-11 w-11 items-center justify-center rounded-xl border border-brand-border bg-brand-cream transition-all duration-300"
           >
-            <item.Icon size={19} aria-hidden className="text-brand-forest transition-transform duration-300 group-hover:scale-110" />
+            <item.Icon
+              size={19}
+              aria-hidden
+              className="text-brand-forest transition-transform duration-300 group-hover:scale-110"
+            />
           </a>
         ))}
       </div>

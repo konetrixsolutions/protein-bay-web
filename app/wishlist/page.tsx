@@ -13,13 +13,15 @@ import { WishlistButton } from "@/components/storefront/wishlist-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "react-toastify";
 import { ShopError } from "../ShopState";
-import {
-  clearAuthSession,
-  redirectToLogin,
-  requireAuthentication,
-} from "@/lib/authSession";
+import { clearAuthSession, redirectToLogin, requireAuthentication } from "@/lib/authSession";
 
-import { formatPackageSize, formatProductDisplayName, isUpcoming, type CatalogPackageVariant, type CatalogSubProduct } from "@/lib/catalog";
+import {
+  formatPackageSize,
+  formatProductDisplayName,
+  isUpcoming,
+  type CatalogPackageVariant,
+  type CatalogSubProduct,
+} from "@/lib/catalog";
 
 type WishlistRow = {
   id: string;
@@ -107,66 +109,75 @@ const Wishlist = () => {
 
         const wishlistData = response.data?.data ?? [];
 
-        const mappedItems: WishlistItem[] = wishlistData.map(
-          (item: WishlistRow) => {
-            const product = item.subProduct;
-            const variant = product.productVariants.find(v => v.isActive && v.stock > 0)
-              ?? product.productVariants.find(v => v.isActive);
-            const allVariantTerms = product.productVariants.flatMap((productVariant) => [
-              formatPackageSize(productVariant),
-              productVariant.sku ?? "",
-            ]);
-            const searchText = [
-              product.product.name,
-              product.name,
-              product.shortDescription,
-              product.description,
-              variant ? formatPackageSize(variant) : "",
-              variant?.sku,
-              searchableText(product.tags),
-              searchableText(product.badges),
-              ...allVariantTerms,
-            ].filter(Boolean).join(" ").toLocaleLowerCase();
+        const mappedItems: WishlistItem[] = wishlistData.map((item: WishlistRow) => {
+          const product = item.subProduct;
+          const variant =
+            product.productVariants.find((v) => v.isActive && v.stock > 0) ??
+            product.productVariants.find((v) => v.isActive);
+          const allVariantTerms = product.productVariants.flatMap((productVariant) => [
+            formatPackageSize(productVariant),
+            productVariant.sku ?? "",
+          ]);
+          const searchText = [
+            product.product.name,
+            product.name,
+            product.shortDescription,
+            product.description,
+            variant ? formatPackageSize(variant) : "",
+            variant?.sku,
+            searchableText(product.tags),
+            searchableText(product.badges),
+            ...allVariantTerms,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLocaleLowerCase();
 
-            return {
-              id: item.id,
+          return {
+            id: item.id,
 
-              href: "/products/" + product.product.id + "?subProductId=" + product.id,
-              searchText,
-              name: formatProductDisplayName(product.product.name, product.name),
-              subtitle: product.shortDescription || "",
+            href: "/products/" + product.product.id + "?subProductId=" + product.id,
+            searchText,
+            name: formatProductDisplayName(product.product.name, product.name),
+            subtitle: product.shortDescription || "",
 
-              variantId: variant?.id ?? "",
+            variantId: variant?.id ?? "",
 
-              variantName: variant ? formatPackageSize(variant) : "",
-              available: product.isActive && !isUpcoming(product.badges) && !!variant && variant.stock > 0,
+            variantName: variant ? formatPackageSize(variant) : "",
+            available:
+              product.isActive && !isUpcoming(product.badges) && !!variant && variant.stock > 0,
 
-              price: Number(variant?.price ?? 0),
+            price: Number(variant?.price ?? 0),
 
-              mrp: Number(variant?.mrp ?? 0),
+            mrp: Number(variant?.mrp ?? 0),
 
-              image:
-                (Array.isArray(product.imageUrls) && product.imageUrls[0]) || "/images/cookie.jpg",
+            image:
+              (Array.isArray(product.imageUrls) && product.imageUrls[0]) || "/images/cookie.jpg",
 
-              rating: Number(product?.rating ?? 0),
+            rating: Number(product?.rating ?? 0),
 
-              reviewCount: Number(product?.reviewCount ?? 0),
+            reviewCount: Number(product?.reviewCount ?? 0),
 
-              badges: Array.isArray(product?.badges) ? product.badges : [],
-              variants: product.productVariants,
-            };
-          },
-        );
+            badges: Array.isArray(product?.badges) ? product.badges : [],
+            variants: product.productVariants,
+          };
+        });
 
         setWishlistItems(mappedItems);
-        setSelectedVariants(Object.fromEntries(mappedItems.map((item) => [item.id, item.variantId])));
+        setSelectedVariants(
+          Object.fromEntries(mappedItems.map((item) => [item.id, item.variantId])),
+        );
         try {
           const cartResponse = await axios.get(`${API_URL}/cart`, { withCredentials: true });
-          const cartRows: Array<{ variant?: { id?: string }; quantity?: number }> = Array.isArray(cartResponse.data?.data?.items)
+          const cartRows: Array<{ variant?: { id?: string }; quantity?: number }> = Array.isArray(
+            cartResponse.data?.data?.items,
+          )
             ? cartResponse.data.data.items
             : [];
           const cartEntries = cartRows
-            .map((row): [string, number] | null => row.variant?.id ? [row.variant.id, Number(row.quantity ?? 0)] : null)
+            .map((row): [string, number] | null =>
+              row.variant?.id ? [row.variant.id, Number(row.quantity ?? 0)] : null,
+            )
             .filter((entry): entry is [string, number] => entry !== null);
           setCartQuantities(Object.fromEntries(cartEntries));
         } catch {
@@ -221,9 +232,7 @@ const Wishlist = () => {
         withCredentials: true,
       });
 
-      setWishlistItems((current) =>
-        current.filter((item) => item.id !== wishlistId),
-      );
+      setWishlistItems((current) => current.filter((item) => item.id !== wishlistId));
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         clearAuthSession();
@@ -263,7 +272,10 @@ const Wishlist = () => {
         },
       );
       if (response.data?.success) {
-        setCartQuantities((current) => ({ ...current, [item.variantId]: (current[item.variantId] ?? 0) + 1 }));
+        setCartQuantities((current) => ({
+          ...current,
+          [item.variantId]: (current[item.variantId] ?? 0) + 1,
+        }));
         toast.success("Item added to cart successfully!");
         window.dispatchEvent(new Event("cartUpdated"));
       } else {
@@ -282,21 +294,41 @@ const Wishlist = () => {
 
   const updateCartQuantity = async (item: WishlistItem, quantity: number) => {
     if (!item.variantId) return;
-    const action = { kind: "cart" as const, productVariantId: item.variantId, quantity, mode: "set" as const, returnTo: "/wishlist" };
+    const action = {
+      kind: "cart" as const,
+      productVariantId: item.variantId,
+      quantity,
+      mode: "set" as const,
+      returnTo: "/wishlist",
+    };
     if (!(await requireAuthentication(router, action))) return;
     try {
       setAdding(item.id);
       const current = cartQuantities[item.variantId] ?? 0;
       if (quantity <= 0) {
         const cartResponse = await axios.get(`${API_URL}/cart`, { withCredentials: true });
-        const row = (cartResponse.data?.data?.items ?? []).find((entry: { variant?: { id?: string } }) => entry.variant?.id === item.variantId);
-        if (row?.id) await axios.delete(`${API_URL}/cart/items/${row.id}`, { withCredentials: true });
+        const row = (cartResponse.data?.data?.items ?? []).find(
+          (entry: { variant?: { id?: string } }) => entry.variant?.id === item.variantId,
+        );
+        if (row?.id)
+          await axios.delete(`${API_URL}/cart/items/${row.id}`, { withCredentials: true });
       } else if (current > 0) {
         const cartResponse = await axios.get(`${API_URL}/cart`, { withCredentials: true });
-        const row = (cartResponse.data?.data?.items ?? []).find((entry: { variant?: { id?: string } }) => entry.variant?.id === item.variantId);
-        if (row?.id) await axios.patch(`${API_URL}/cart/items/${row.id}`, { quantity }, { withCredentials: true });
+        const row = (cartResponse.data?.data?.items ?? []).find(
+          (entry: { variant?: { id?: string } }) => entry.variant?.id === item.variantId,
+        );
+        if (row?.id)
+          await axios.patch(
+            `${API_URL}/cart/items/${row.id}`,
+            { quantity },
+            { withCredentials: true },
+          );
       } else {
-        await axios.post(`${API_URL}/cart/items`, { productVariantId: item.variantId, quantity }, { withCredentials: true });
+        await axios.post(
+          `${API_URL}/cart/items`,
+          { productVariantId: item.variantId, quantity },
+          { withCredentials: true },
+        );
       }
       setCartQuantities((currentState) => ({ ...currentState, [item.variantId]: quantity }));
       window.dispatchEvent(new Event("cartUpdated"));
@@ -323,10 +355,7 @@ const Wishlist = () => {
             {/* Product Cards */}
             <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {[1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className="rounded-2xl border border-brand-border bg-white p-4"
-                >
+                <div key={item} className="rounded-2xl border border-brand-border bg-white p-4">
                   {/* Product Image */}
                   <Skeleton className="aspect-square w-full rounded-xl" />
 
@@ -358,13 +387,10 @@ const Wishlist = () => {
               <FaHeart size={30} />
             </div>
 
-            <h1 className="mt-6 text-2xl font-bold text-primary">
-              Your Wishlist is Empty
-            </h1>
+            <h1 className="mt-6 text-2xl font-bold text-primary">Your Wishlist is Empty</h1>
 
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Save your favorite ProteinBay products here and come back whenever
-              you&apos;re ready.
+              Save your favorite ProteinBay products here and come back whenever you&apos;re ready.
             </p>
 
             <Link
@@ -397,9 +423,8 @@ const Wishlist = () => {
               <h1 className="shop-title">My Wishlist</h1>
 
               <p className="mt-1 text-sm text-muted-foreground">
-                {wishlistItems.length}{" "}
-                {wishlistItems.length === 1 ? "product" : "products"} saved for
-                later
+                {wishlistItems.length} {wishlistItems.length === 1 ? "product" : "products"} saved
+                for later
               </p>
             </div>
           </div>
@@ -413,9 +438,17 @@ const Wishlist = () => {
         {/* Product Grid */}
 
         {visibleWishlistItems.length === 0 ? (
-          <div className="mt-8 rounded-2xl border border-brand-border bg-white px-5 py-10 text-center" role="status" aria-live="polite">
-            <h2 className="text-lg font-semibold text-brand-charcoal">No wishlisted products found.</h2>
-            <p className="mt-2 text-sm text-brand-muted">Try a different product, sub-product or package search.</p>
+          <div
+            className="mt-8 rounded-2xl border border-brand-border bg-white px-5 py-10 text-center"
+            role="status"
+            aria-live="polite"
+          >
+            <h2 className="text-lg font-semibold text-brand-charcoal">
+              No wishlisted products found.
+            </h2>
+            <p className="mt-2 text-sm text-brand-muted">
+              Try a different product, sub-product or package search.
+            </p>
             <Button type="button" variant="outline" className="mt-5" onClick={clearWishlistSearch}>
               Clear search
             </Button>
@@ -423,137 +456,176 @@ const Wishlist = () => {
         ) : (
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4 2xl:grid-cols-5">
             {visibleWishlistItems.map((wishlistItem) => {
-            const selectedVariant = wishlistItem.variants.find((variant) => variant.id === selectedVariants[wishlistItem.id]) ?? wishlistItem.variants[0];
-            const displayItem = selectedVariant
-              ? { ...wishlistItem, variantId: selectedVariant.id, variantName: formatPackageSize(selectedVariant), price: Number(selectedVariant.price), mrp: Number(selectedVariant.mrp), available: wishlistItem.available && selectedVariant.stock > 0 }
-              : wishlistItem;
-            const item = displayItem;
-            const quantity = cartQuantities[displayItem.variantId] ?? 0;
-            const discount =
-              displayItem.mrp > displayItem.price
-                ? Math.round(((displayItem.mrp - displayItem.price) / displayItem.mrp) * 100)
-                : 0;
-
-            return (
-              <article
-                key={item.id}
-                onClick={(e) => {
-                  const target = e.target as HTMLElement;
-                  if (
-                    target.closest("a") ||
-                    target.closest("button") ||
-                    target.closest("input")
-                  ) {
-                    return;
+              const selectedVariant =
+                wishlistItem.variants.find(
+                  (variant) => variant.id === selectedVariants[wishlistItem.id],
+                ) ?? wishlistItem.variants[0];
+              const displayItem = selectedVariant
+                ? {
+                    ...wishlistItem,
+                    variantId: selectedVariant.id,
+                    variantName: formatPackageSize(selectedVariant),
+                    price: Number(selectedVariant.price),
+                    mrp: Number(selectedVariant.mrp),
+                    available: wishlistItem.available && selectedVariant.stock > 0,
                   }
+                : wishlistItem;
+              const item = displayItem;
+              const quantity = cartQuantities[displayItem.variantId] ?? 0;
+              const discount =
+                displayItem.mrp > displayItem.price
+                  ? Math.round(((displayItem.mrp - displayItem.price) / displayItem.mrp) * 100)
+                  : 0;
 
-                  try {
-                    router.push(item.href);
-                  } catch {}
-                }}
-                className="group product-tile pb-product-card h-full cursor-pointer"
-              >
-                {/* Image */}
+              return (
+                <article
+                  key={item.id}
+                  onClick={(e) => {
+                    const target = e.target as HTMLElement;
+                    if (
+                      target.closest("a") ||
+                      target.closest("button") ||
+                      target.closest("input")
+                    ) {
+                      return;
+                    }
 
-                <div className="relative aspect-square overflow-hidden bg-brand-cream">
-                  <Link href={item.href}>
-                    <Image
-                      src={item.image}
-                      alt={item.name}
-                      fill
-                      sizes="(min-width:1024px) 25vw, 50vw"
-                      className="pb-card-image object-cover"
-                    />
-                  </Link>
+                    try {
+                      router.push(item.href);
+                    } catch {}
+                  }}
+                  className="group product-tile pb-product-card h-full cursor-pointer"
+                >
+                  {/* Image */}
 
-                  {/* Product badge, matching the Categories card treatment */}
+                  <div className="relative aspect-square overflow-hidden bg-brand-cream">
+                    <Link href={item.href}>
+                      <Image
+                        src={item.image}
+                        alt={item.name}
+                        fill
+                        sizes="(min-width:1024px) 25vw, 50vw"
+                        className="pb-card-image object-cover"
+                      />
+                    </Link>
 
-                  {item.badges[0] && (
-                    <span
-                      className={`absolute left-2 top-2 z-10 max-w-[calc(100%-3.75rem)] rounded-lg border px-2.5 py-1.5 text-sm font-semibold leading-tight text-brand-forest ${/^best[ -]?seller$/i.test(item.badges[0]) ? "border-brand-gold/50 bg-brand-cream" : "border-brand-forest/15 bg-white/95"}`}
-                    >
-                      {String(item.badges[0]).replace(/_/g, " ")}
-                    </span>
-                  )}
+                    {/* Product badge, matching the Categories card treatment */}
 
-                  {/* Discount */}
-
-                  {discount > 0 && (
-                    <span className="absolute bottom-2.5 left-2.5 z-10 rounded-md border border-brand-gold/30 bg-brand-cream px-2 py-1 text-xs font-bold text-brand-forest">
-                      {discount}% OFF
-                    </span>
-                  )}
-
-                  {/* Remove */}
-
-                  <WishlistButton active disabled={removingId === item.id} label={"Remove " + item.name + " from wishlist"} onClick={() => void removeFromWishlist(item.id)} className="absolute right-1 top-1" />
-                </div>
-
-                {/* Details */}
-
-                <div className="flex flex-1 flex-col items-start p-3 sm:p-4">
-                  <Link href={item.href}>
-                    <h2 className="line-clamp-2 text-base font-bold leading-snug sm:text-lg">
-                      {item.name}
-                    </h2>
-                  </Link>
-
-                  <p className="mt-1 min-h-10 line-clamp-2 text-sm leading-5 text-brand-charcoal/85">
-                    {item.subtitle}
-                  </p>
-
-                  {/* Variant */}
-
-                  <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Package sizes">
-                    {item.variants.map((variant) => (
-                      <button
-                        key={variant.id}
-                        type="button"
-                        disabled={variant.stock <= 0 || adding !== null}
-                        aria-pressed={selectedVariant?.id === variant.id}
-                        onClick={() => setSelectedVariants((current) => ({ ...current, [item.id]: variant.id }))}
-                        className={`pb-variant-control min-h-9 rounded-lg border-2 px-2.5 text-xs font-semibold ${selectedVariant?.id === variant.id ? "border-brand-gold bg-brand-cream text-brand-forest" : "border-brand-border bg-white text-brand-charcoal"} disabled:opacity-45`}
+                    {item.badges[0] && (
+                      <span
+                        className={`absolute left-2 top-2 z-10 max-w-[calc(100%-3.75rem)] rounded-lg border px-2.5 py-1.5 text-sm font-semibold leading-tight text-brand-forest ${/^best[ -]?seller$/i.test(item.badges[0]) ? "border-brand-gold/50 bg-brand-cream" : "border-brand-forest/15 bg-white/95"}`}
                       >
-                        {formatPackageSize(variant)}
-                      </button>
-                    ))}
+                        {String(item.badges[0]).replace(/_/g, " ")}
+                      </span>
+                    )}
+
+                    {/* Discount */}
+
+                    {discount > 0 && (
+                      <span className="absolute bottom-2.5 left-2.5 z-10 rounded-md border border-brand-gold/30 bg-brand-cream px-2 py-1 text-xs font-bold text-brand-forest">
+                        {discount}% OFF
+                      </span>
+                    )}
+
+                    {/* Remove */}
+
+                    <WishlistButton
+                      active
+                      disabled={removingId === item.id}
+                      label={"Remove " + item.name + " from wishlist"}
+                      onClick={() => void removeFromWishlist(item.id)}
+                      className="absolute right-1 top-1"
+                    />
                   </div>
 
-                  {/* Price */}
+                  {/* Details */}
 
-                  {displayItem.variantId && (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-2">
-                      <span className="text-lg font-bold text-primary">₹{item.price}</span>
-                      {displayItem.mrp > displayItem.price && (
-                        <span className="text-sm text-brand-charcoal/75 line-through">
-                          ₹{item.mrp}
+                  <div className="flex flex-1 flex-col items-start p-3 sm:p-4">
+                    <Link href={item.href}>
+                      <h2 className="line-clamp-2 text-base font-bold leading-snug sm:text-lg">
+                        {item.name}
+                      </h2>
+                    </Link>
+
+                    <p className="mt-1 min-h-10 line-clamp-2 text-sm leading-5 text-brand-charcoal/85">
+                      {item.subtitle}
+                    </p>
+
+                    {/* Variant */}
+
+                    <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Package sizes">
+                      {item.variants.map((variant) => (
+                        <button
+                          key={variant.id}
+                          type="button"
+                          disabled={variant.stock <= 0 || adding !== null}
+                          aria-pressed={selectedVariant?.id === variant.id}
+                          onClick={() =>
+                            setSelectedVariants((current) => ({
+                              ...current,
+                              [item.id]: variant.id,
+                            }))
+                          }
+                          className={`pb-variant-control min-h-9 rounded-lg border-2 px-2.5 text-xs font-semibold ${selectedVariant?.id === variant.id ? "border-brand-gold bg-brand-cream text-brand-forest" : "border-brand-border bg-white text-brand-charcoal"} disabled:opacity-45`}
+                        >
+                          {formatPackageSize(variant)}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Price */}
+
+                    {displayItem.variantId && (
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2">
+                        <span className="text-lg font-bold text-primary">₹{item.price}</span>
+                        {displayItem.mrp > displayItem.price && (
+                          <span className="text-sm text-brand-charcoal/75 line-through">
+                            ₹{item.mrp}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Add to Cart */}
+
+                    {quantity > 0 ? (
+                      <div className="mt-auto flex h-11 w-full items-center justify-between rounded-xl border border-brand-gold/50 bg-brand-cream px-1">
+                        <button
+                          type="button"
+                          aria-label="Decrease quantity"
+                          disabled={adding === item.id}
+                          className="grid size-10 place-items-center text-lg font-bold text-brand-forest"
+                          onClick={() => void updateCartQuantity(displayItem, quantity - 1)}
+                        >
+                          −
+                        </button>
+                        <span className="min-w-8 text-center text-base font-bold text-brand-charcoal">
+                          {quantity}
                         </span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Add to Cart */}
-
-                  {quantity > 0 ? (
-                    <div className="mt-auto flex h-11 w-full items-center justify-between rounded-xl border border-brand-gold/50 bg-brand-cream px-1">
-                      <button type="button" aria-label="Decrease quantity" disabled={adding === item.id} className="grid size-10 place-items-center text-lg font-bold text-brand-forest" onClick={() => void updateCartQuantity(displayItem, quantity - 1)}>−</button>
-                      <span className="min-w-8 text-center text-base font-bold text-brand-charcoal">{quantity}</span>
-                      <button type="button" aria-label="Increase quantity" disabled={adding === item.id || quantity >= (selectedVariant?.stock ?? 0)} className="grid size-10 place-items-center text-lg font-bold text-brand-forest" onClick={() => void updateCartQuantity(displayItem, quantity + 1)}>+</button>
-                    </div>
-                  ) : (
-                    <Button
-                      disabled={!displayItem.available || adding !== null}
-                      variant="gold"
-                      className="mt-auto h-11 w-full rounded-xl px-1 font-semibold"
-                      onClick={() => handleAddToCart(displayItem)}
-                    >
-                      <FiShoppingCart aria-hidden="true" />
-                      {adding === item.id ? "Adding..." : "Add to Cart"}
-                    </Button>
-                  )}
-                </div>
-              </article>
-            );
+                        <button
+                          type="button"
+                          aria-label="Increase quantity"
+                          disabled={adding === item.id || quantity >= (selectedVariant?.stock ?? 0)}
+                          className="grid size-10 place-items-center text-lg font-bold text-brand-forest"
+                          onClick={() => void updateCartQuantity(displayItem, quantity + 1)}
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
+                      <Button
+                        disabled={!displayItem.available || adding !== null}
+                        variant="gold"
+                        className="mt-auto h-11 w-full rounded-xl px-1 font-semibold"
+                        onClick={() => handleAddToCart(displayItem)}
+                      >
+                        <FiShoppingCart aria-hidden="true" />
+                        {adding === item.id ? "Adding..." : "Add to Cart"}
+                      </Button>
+                    )}
+                  </div>
+                </article>
+              );
             })}
           </div>
         )}

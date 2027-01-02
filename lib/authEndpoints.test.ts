@@ -3,7 +3,12 @@ import test from "node:test";
 import { isAuthenticationEndpoint, isProtectedEndpoint } from "./authEndpoints.ts";
 
 test("authenticated customer endpoints participate in refresh handling", () => {
-  for (const path of ["/coupons", "/coupons/validate", "/delivery-slots/eligible", "/orders/123/cancellation-request"]) {
+  for (const path of [
+    "/coupons",
+    "/coupons/validate",
+    "/delivery-slots/eligible",
+    "/orders/123/cancellation-request",
+  ]) {
     assert.equal(isProtectedEndpoint(`https://api.example.test${path}`), true, path);
   }
 });

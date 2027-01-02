@@ -9,8 +9,7 @@ import { Navigation } from "./home/Navigation";
 export default function Navbar() {
   const pathname = usePathname();
   // Home supplies the same header with its live cart and catalogue state.
-  if (["/", "/home", "/auth/login", "/auth/signup"].includes(pathname))
-    return null;
+  if (["/", "/home", "/auth/login", "/auth/signup"].includes(pathname)) return null;
   return <PortalNavigation key={pathname} />;
 }
 
@@ -19,7 +18,9 @@ function PortalNavigation() {
   const [authenticated, setAuthenticated] = useState(false);
   const [count, setCount] = useState(0);
   const [search, setSearch] = useState(() =>
-    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("q") ?? "",
+    typeof window === "undefined"
+      ? ""
+      : (new URLSearchParams(window.location.search).get("q") ?? ""),
   );
   const router = useRouter();
 
@@ -69,7 +70,11 @@ function PortalNavigation() {
       setSearch={setSearch}
       count={count}
       authenticated={authenticated}
-      showSearch={!(["/my-profile", "/contact-us", "/about-us", "/cart", "/orders"].includes(pathname)) && !pathname.startsWith("/order-confirmation") && !pathname.startsWith("/orders/")}
+      showSearch={
+        !["/my-profile", "/contact-us", "/about-us", "/cart", "/orders"].includes(pathname) &&
+        !pathname.startsWith("/order-confirmation") &&
+        !pathname.startsWith("/orders/")
+      }
       onSearch={() => {
         const url = new URL(window.location.href);
         const query = search.trim();
@@ -77,9 +82,12 @@ function PortalNavigation() {
         url.searchParams.set("q", query);
         router.push(url.pathname + "?" + url.searchParams.toString() + (url.hash || ""));
       }}
-      onSearchChange={pathname === "/wishlist"
-        ? (value) => window.dispatchEvent(new CustomEvent("wishlistSearchChange", { detail: value }))
-        : undefined}
+      onSearchChange={
+        pathname === "/wishlist"
+          ? (value) =>
+              window.dispatchEvent(new CustomEvent("wishlistSearchChange", { detail: value }))
+          : undefined
+      }
     />
   );
 }

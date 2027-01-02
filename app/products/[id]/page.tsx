@@ -35,7 +35,6 @@ import {
   mapProductCards,
   type CatalogProduct,
   type CatalogSubProduct,
-
 } from "@/lib/catalog";
 import {
   clearAuthSession,
@@ -48,7 +47,10 @@ import {
 type Product = CatalogProduct;
 
 function firstPackage(option?: CatalogSubProduct) {
-  return getAvailableVariant(option?.productVariants.filter((variant) => variant.isActive) ?? [])?.id ?? "";
+  return (
+    getAvailableVariant(option?.productVariants.filter((variant) => variant.isActive) ?? [])?.id ??
+    ""
+  );
 }
 type RelatedProduct = Pick<CatalogProduct, "id" | "name"> & {
   image: string;
@@ -60,7 +62,8 @@ type RelatedProduct = Pick<CatalogProduct, "id" | "name"> & {
 function recommendations(products: CatalogProduct[], current: CatalogProduct) {
   const parents = new Map<string, RelatedProduct>();
   const cards = mapProductCards(products).sort(
-    (a, b) => Number(b.categoryId === current.categoryId) - Number(a.categoryId === current.categoryId),
+    (a, b) =>
+      Number(b.categoryId === current.categoryId) - Number(a.categoryId === current.categoryId),
   );
 
   for (const card of cards) {
@@ -120,7 +123,6 @@ const ProductView = () => {
   const isWishlisted = Boolean(wishlistId);
 
   useEffect(() => {
-
     let active = true;
 
     const fetchWishlistState = async () => {
@@ -134,7 +136,7 @@ const ProductView = () => {
         });
 
         const rows: { id: string; subProductId: string }[] = response.data.data;
-        if (active) setSaved(Object.fromEntries(rows.map(row => [row.subProductId, row.id])));
+        if (active) setSaved(Object.fromEntries(rows.map((row) => [row.subProductId, row.id])));
       } catch (error) {
         if (axios.isAxiosError(error) && error.response?.status === 401) {
           clearAuthSession();
@@ -164,12 +166,9 @@ const ProductView = () => {
         if (!productData?.id) throw new Error("Product not found");
 
         setProduct(productData);
-        const activeSubProducts = productData.subProducts.filter(
-          (item) => item.isActive,
-        );
-        const selectedSubProduct = activeSubProducts.find(
-          (item) => item.id === subProductIdFromUrl,
-        ) ?? activeSubProducts[0];
+        const activeSubProducts = productData.subProducts.filter((item) => item.isActive);
+        const selectedSubProduct =
+          activeSubProducts.find((item) => item.id === subProductIdFromUrl) ?? activeSubProducts[0];
         setSelectedSubProductId(selectedSubProduct?.id ?? "");
         setSelectedVariantId(firstPackage(selectedSubProduct));
         setQuantity(1);
@@ -199,9 +198,7 @@ const ProductView = () => {
         );
 
         if (axios.isAxiosError(error)) {
-          toast.error(
-            error.response?.data?.message ?? "Unable to load product details.",
-          );
+          toast.error(error.response?.data?.message ?? "Unable to load product details.");
         } else if (error instanceof Error) {
           toast.error(error.message);
         } else {
@@ -223,18 +220,12 @@ const ProductView = () => {
   );
 
   const selectedSubProduct = useMemo(
-    () =>
-      activeSubProducts.find((item) => item.id === selectedSubProductId) ??
-      null,
+    () => activeSubProducts.find((item) => item.id === selectedSubProductId) ?? null,
     [activeSubProducts, selectedSubProductId],
   );
 
   const variants = useMemo(() => {
-    return (
-      selectedSubProduct?.productVariants.filter(
-        (variant) => variant.isActive,
-      ) ?? []
-    );
+    return selectedSubProduct?.productVariants.filter((variant) => variant.isActive) ?? [];
   }, [selectedSubProduct]);
 
   const selectedVariant = useMemo(() => {
@@ -244,12 +235,8 @@ const ProductView = () => {
   const images = useMemo(() => {
     const preview =
       selectedSubProduct ??
-      activeSubProducts.find((option) =>
-        getTextList(option.imageUrls).some((url) => url.trim()),
-      );
-    const validImages = getTextList(preview?.imageUrls).filter((image) =>
-      image.trim(),
-    );
+      activeSubProducts.find((option) => getTextList(option.imageUrls).some((url) => url.trim()));
+    const validImages = getTextList(preview?.imageUrls).filter((image) => image.trim());
 
     if (validImages.length === 0) {
       return [FALLBACK_IMAGE];
@@ -263,9 +250,7 @@ const ProductView = () => {
   const currentMrp = Number(selectedVariant?.mrp ?? currentPrice);
 
   const discount =
-    currentMrp > currentPrice
-      ? Math.round(((currentMrp - currentPrice) / currentMrp) * 100)
-      : 0;
+    currentMrp > currentPrice ? Math.round(((currentMrp - currentPrice) / currentMrp) * 100) : 0;
 
   const totalPrice = currentPrice * quantity;
 
@@ -410,14 +395,18 @@ const ProductView = () => {
       const key = selectedSubProduct.id;
       if (wishlistId) {
         await axios.delete(`${API_URL}/wishlist/${wishlistId}`, { withCredentials: true });
-        setSaved(previous => {
+        setSaved((previous) => {
           const next = { ...previous };
           delete next[key];
           return next;
         });
       } else {
-        const response = await axios.post(`${API_URL}/wishlist`, { subProductId: key }, { withCredentials: true });
-        setSaved(previous => ({ ...previous, [key]: response.data.data.id }));
+        const response = await axios.post(
+          `${API_URL}/wishlist`,
+          { subProductId: key },
+          { withCredentials: true },
+        );
+        setSaved((previous) => ({ ...previous, [key]: response.data.data.id }));
       }
       window.dispatchEvent(new Event("wishlistAdded"));
       toast.success(wishlistId ? "Removed from wishlist." : "Added to wishlist.");
@@ -428,9 +417,7 @@ const ProductView = () => {
           return;
         }
 
-        toast.error(
-          error.response?.data?.message ?? "Unable to update wishlist.",
-        );
+        toast.error(error.response?.data?.message ?? "Unable to update wishlist.");
       } else {
         toast.error("Unable to update wishlist.");
       }
@@ -460,11 +447,7 @@ const ProductView = () => {
               Try Again
             </Button>
 
-            <Button
-              onClick={() => router.back()}
-              variant="primary"
-              className="mt-2"
-            >
+            <Button onClick={() => router.back()} variant="primary" className="mt-2">
               Go Back
             </Button>
           </div>
@@ -480,25 +463,19 @@ const ProductView = () => {
     "pb-variant-control min-h-12 min-w-0 rounded-xl border border-brand-border bg-white p-3 text-left text-brand-charcoal aria-pressed:bg-brand-gold/10 aria-pressed:border-brand-gold";
   const fallback = (event: React.SyntheticEvent<HTMLImageElement>) => {
     const image = event.currentTarget;
-    if (image.getAttribute("src") !== FALLBACK_IMAGE)
-      image.src = FALLBACK_IMAGE;
+    if (image.getAttribute("src") !== FALLBACK_IMAGE) image.src = FALLBACK_IMAGE;
   };
   return (
     <main className="shop-page">
       <div className="shop-wrap product-width pb-6">
         <section className="grid items-start gap-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-12">
           <div className="min-w-0 md:sticky md:top-6">
-            <div
-              className="group pb-detail-frame relative mx-auto aspect-[5/4] max-h-[min(68vh,46rem)] w-full overflow-hidden rounded-3xl border border-brand-border bg-white shadow-sm md:aspect-square"
-
-            >
+            <div className="group pb-detail-frame relative mx-auto aspect-[5/4] max-h-[min(68vh,46rem)] w-full overflow-hidden rounded-3xl border border-brand-border bg-white shadow-sm md:aspect-square">
               <Image
                 key={images[selectedImage]}
 
                 src={images[selectedImage]}
-                alt={[product.name, selectedSubProduct?.name]
-                  .filter(Boolean)
-                  .join(" · ")}
+                alt={[product.name, selectedSubProduct?.name].filter(Boolean).join(" · ")}
                 fill
                 unoptimized
                 priority
@@ -513,17 +490,11 @@ const ProductView = () => {
                       type="button"
                       aria-label={step < 0 ? "Previous image" : "Next image"}
                       onClick={() =>
-                        setSelectedImage(
-                          (i) => (i + step + images.length) % images.length,
-                        )
+                        setSelectedImage((i) => (i + step + images.length) % images.length)
                       }
                       className={`absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-white/95 text-brand-forest shadow-sm ${step < 0 ? "left-2" : "right-2"}`}
                     >
-                      {step < 0 ? (
-                        <ChevronLeft size={20} />
-                      ) : (
-                        <ChevronRight size={20} />
-                      )}
+                      {step < 0 ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}
                     </button>
                   ))}
                   <span className="absolute bottom-3 right-3 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold tabular-nums">
@@ -600,9 +571,7 @@ const ProductView = () => {
               )}
             </div>
             {subtitle && subtitle !== selectedSubProduct?.description?.trim() && (
-              <p className="mt-2 text-base leading-6 text-brand-charcoal/80">
-                {subtitle}
-              </p>
+              <p className="mt-2 text-base leading-6 text-brand-charcoal/80">{subtitle}</p>
             )}
             {rating > 0 && reviewCount > 0 && (
               <p className="mt-2 flex items-center gap-2 text-sm">
@@ -611,11 +580,7 @@ const ProductView = () => {
                 {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
               </p>
             )}
-            <fieldset
-              hidden
-              disabled={busy}
-              className="mt-5 min-w-0 border-t border-brand-border"
-            >
+            <fieldset hidden disabled={busy} className="mt-5 min-w-0 border-t border-brand-border">
               <legend className="pr-4 font-bold">Choose an option</legend>
               <div className="mt-3 grid grid-cols-2 gap-2 sm:gap-3">
                 {activeSubProducts.map((option) => {
@@ -627,8 +592,7 @@ const ProductView = () => {
                       key={option.id}
                       aria-pressed={active}
                       className={
-                        choice +
-                        " flex items-center gap-2 text-sm font-semibold sm:text-base"
+                        choice + " flex items-center gap-2 text-sm font-semibold sm:text-base"
                       }
                       onClick={() => {
                         if (active) return;
@@ -636,7 +600,6 @@ const ProductView = () => {
                         setSelectedVariantId(firstPackage(option));
                         setSelectedImage(0);
                         setQuantity(1);
-
                       }}
                     >
                       {photo && (
@@ -652,7 +615,11 @@ const ProductView = () => {
                       )}
                       <span className="min-w-0 flex-1">{option.name}</span>
                       {active && (
-                        <CheckCircle2 aria-hidden="true" size={17} className="shrink-0 text-brand-forest" />
+                        <CheckCircle2
+                          aria-hidden="true"
+                          size={17}
+                          className="shrink-0 text-brand-forest"
+                        />
                       )}
                     </button>
                   );
@@ -691,7 +658,6 @@ const ProductView = () => {
                           if (selectedVariantId === variant.id) return;
                           setSelectedVariantId(variant.id);
                           setQuantity(1);
-
                         }}
                       >
                         <span className="flex flex-wrap items-center justify-between gap-1 font-bold">
@@ -718,9 +684,7 @@ const ProductView = () => {
                           ₹{currentPrice}
                         </strong>
                         {currentMrp > currentPrice && (
-                          <del className="text-sm text-brand-charcoal/75">
-                            MRP ₹{currentMrp}
-                          </del>
+                          <del className="text-sm text-brand-charcoal/75">MRP ₹{currentMrp}</del>
                         )}
                         {discount > 0 && (
                           <span className="rounded-full bg-accent px-2 py-1 text-xs font-bold text-brand-forest">
@@ -739,9 +703,7 @@ const ProductView = () => {
                           >
                             <Minus size={16} />
                           </button>
-                          <span className="min-w-6 text-center font-bold">
-                            {quantity}
-                          </span>
+                          <span className="min-w-6 text-center font-bold">{quantity}</span>
                           <button
                             aria-label="Increase quantity"
                             disabled={busy || quantity >= selectedVariant.stock}
@@ -752,7 +714,6 @@ const ProductView = () => {
                           </button>
                         </div>
                       )}
-
                     </div>
                     {selectedVariant.stock > 0 && (
                       <>
@@ -780,9 +741,7 @@ const ProductView = () => {
                             <Banknote size={17} className="text-brand-forest" />
                             Cash on delivery
                           </span>
-                          <strong>
-                            Total ₹{Number(totalPrice.toFixed(2))}
-                          </strong>
+                          <strong>Total ₹{Number(totalPrice.toFixed(2))}</strong>
                         </div>
                       </>
                     )}
@@ -802,25 +761,43 @@ const ProductView = () => {
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">
                   You May Also Like
                 </p>
-                <h2 id="recommendations-title" className="mt-1 text-xl font-bold text-primary sm:text-3xl">
+                <h2
+                  id="recommendations-title"
+                  className="mt-1 text-xl font-bold text-primary sm:text-3xl"
+                >
                   More from ProteinBay
                 </h2>
               </div>
-              <Link href="/categories" className="flex shrink-0 items-center gap-2 text-sm font-semibold text-primary">
+              <Link
+                href="/categories"
+                className="flex shrink-0 items-center gap-2 text-sm font-semibold text-primary"
+              >
                 View all <ArrowRight size={16} />
               </Link>
             </div>
 
             <div className="mt-4 grid snap-x auto-cols-[80%] grid-flow-col gap-4 overflow-x-auto pb-1 sm:auto-cols-[42%] md:auto-cols-[34%] lg:grid-flow-row lg:grid-cols-4 lg:overflow-visible">
-              {relatedProducts.map(item => {
-                const discount = item.mrp > item.price
-                  ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
-                  : 0;
+              {relatedProducts.map((item) => {
+                const discount =
+                  item.mrp > item.price
+                    ? Math.round(((item.mrp - item.price) / item.mrp) * 100)
+                    : 0;
 
                 return (
-                  <Link key={item.id} href={`/products/${item.id}`} className="product-tile snap-start">
+                  <Link
+                    key={item.id}
+                    href={`/products/${item.id}`}
+                    className="product-tile snap-start"
+                  >
                     <div className="relative aspect-[5/4] overflow-hidden bg-brand-cream">
-                      <Image fill unoptimized src={item.image} alt="" onError={fallback} className="object-cover" />
+                      <Image
+                        fill
+                        unoptimized
+                        src={item.image}
+                        alt=""
+                        onError={fallback}
+                        className="object-cover"
+                      />
                       {discount > 0 && (
                         <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-primary shadow-sm">
                           {discount}% OFF
@@ -829,7 +806,9 @@ const ProductView = () => {
                     </div>
                     <div className="px-4 py-3">
                       <h3 className="line-clamp-1 text-sm font-bold text-primary">{item.name}</h3>
-                      <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{item.description}</p>
+                      <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">
+                        {item.description}
+                      </p>
                       <div className="mt-2">
                         <span className="text-sm font-bold text-primary">₹{item.price}</span>
                         {item.mrp > item.price && (
@@ -854,8 +833,7 @@ function ProductInformation({ option }: { option: CatalogSubProduct }) {
   const nutrition =
     facts && typeof facts === "object" && !Array.isArray(facts)
       ? Object.entries(facts).filter(
-          ([, v]) =>
-            typeof v === "number" || (typeof v === "string" && v.trim()),
+          ([, v]) => typeof v === "number" || (typeof v === "string" && v.trim()),
         )
       : [];
   const sections = [

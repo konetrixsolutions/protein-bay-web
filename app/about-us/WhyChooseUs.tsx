@@ -12,8 +12,8 @@ const WhyChooseUs = () => {
         <div className="mx-auto mt-3 h-1 w-16 rounded-full bg-brand-gold" />
 
         <p className="mx-auto mt-5 max-w-2xl text-muted-foreground">
-          Every ProteinBay product is created with quality, transparency and
-          your health goals in mind.
+          Every ProteinBay product is created with quality, transparency and your health goals in
+          mind.
         </p>
       </div>
 
@@ -72,9 +72,7 @@ const WhyChooseUs = () => {
 
               {/* Title */}
 
-              <h3 className="mt-5 text-sm font-semibold leading-6">
-                {item.title}
-              </h3>
+              <h3 className="mt-5 text-sm font-semibold leading-6">{item.title}</h3>
             </div>
           );
         })}

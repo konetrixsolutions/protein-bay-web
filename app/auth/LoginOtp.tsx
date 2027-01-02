@@ -164,15 +164,11 @@ export default function Signup({ onBackToLogin }: SignupProps) {
       );
 
       if (!response.data?.success) {
-        throw new Error(
-          response.data?.message || "Signup failed. Please try again.",
-        );
+        throw new Error(response.data?.message || "Signup failed. Please try again.");
       }
       toast.success(response.data?.message || "Account created successfully!");
       onBackToLogin();
     } catch (error) {
-
-
       if (axios.isAxiosError(error)) {
         const responseData = error.response?.data;
 
@@ -181,10 +177,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
           return;
         }
 
-        if (
-          Array.isArray(responseData?.errors) &&
-          responseData.errors.length > 0
-        ) {
+        if (Array.isArray(responseData?.errors) && responseData.errors.length > 0) {
           const backendError = responseData.errors[0];
 
           toast.error(backendError?.message || "Invalid signup details.");
@@ -203,25 +196,17 @@ export default function Signup({ onBackToLogin }: SignupProps) {
         }
 
         if (error.response?.status && error.response.status >= 500) {
-          toast.error(
-            "Something went wrong on the server. Please try again later.",
-          );
+          toast.error("Something went wrong on the server. Please try again later.");
           return;
         }
 
         if (!error.response) {
-          toast.error(
-            "Unable to connect to the server. Please check your internet connection.",
-          );
+          toast.error("Unable to connect to the server. Please check your internet connection.");
           return;
         }
       }
 
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Signup failed. Please try again.",
-      );
+      toast.error(error instanceof Error ? error.message : "Signup failed. Please try again.");
     }
   };
 
@@ -281,10 +266,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
 
             <div className="flex flex-col items-center">
               <h1 className="mb-1 flex items-center text-3xl font-semibold">
-                <GiVineLeaf
-                  className="mr-1 rotate-[225deg] text-primary"
-                  size={28}
-                />
+                <GiVineLeaf className="mr-1 rotate-[225deg] text-primary" size={28} />
 
                 <span className="text-red-950">Pr</span>
 
@@ -300,10 +282,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
 
                 <span className="text-primary">Account</span>
 
-                <GiVineLeaf
-                  className="rotate-[225deg] text-primary"
-                  size={22}
-                />
+                <GiVineLeaf className="rotate-[225deg] text-primary" size={22} />
               </h2>
 
               <p className="mt-2 text-center text-sm text-muted-foreground">
@@ -313,16 +292,11 @@ export default function Signup({ onBackToLogin }: SignupProps) {
 
             {/* FORM */}
 
-            <form
-              onSubmit={handleSubmit(handleSignup)}
-              className="mt-6 space-y-4"
-            >
+            <form onSubmit={handleSubmit(handleSignup)} className="mt-6 space-y-4">
               {/* Name */}
 
               <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Full Name
-                </label>
+                <label className="mb-2 block text-sm font-semibold">Full Name</label>
 
                 <div className="relative">
                   <FaRegUser
@@ -339,18 +313,14 @@ export default function Signup({ onBackToLogin }: SignupProps) {
                 </div>
 
                 {errors.name && (
-                  <p className="mt-1.5 text-xs text-destructive">
-                    {errors.name.message}
-                  </p>
+                  <p className="mt-1.5 text-xs text-destructive">{errors.name.message}</p>
                 )}
               </div>
 
               {/* Mobile */}
 
               <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Mobile Number
-                </label>
+                <label className="mb-2 block text-sm font-semibold">Mobile Number</label>
 
                 <div className="relative">
                   <ImMobile2
@@ -381,18 +351,14 @@ export default function Signup({ onBackToLogin }: SignupProps) {
                 </div>
 
                 {errors.mobile && (
-                  <p className="mt-1.5 text-xs text-destructive">
-                    {errors.mobile.message}
-                  </p>
+                  <p className="mt-1.5 text-xs text-destructive">{errors.mobile.message}</p>
                 )}
               </div>
 
               {/* Password */}
 
               <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Password
-                </label>
+                <label className="mb-2 block text-sm font-semibold">Password</label>
 
                 <div className="relative">
                   <Input
@@ -413,13 +379,10 @@ export default function Signup({ onBackToLogin }: SignupProps) {
                 </div>
 
                 {errors.password ? (
-                  <p className="mt-1.5 text-xs text-destructive">
-                    {errors.password.message}
-                  </p>
+                  <p className="mt-1.5 text-xs text-destructive">{errors.password.message}</p>
                 ) : (
                   <p className="mt-1.5 text-[10px] text-muted-foreground">
-                    Minimum 6 characters with uppercase, lowercase, number and
-                    special character.
+                    Minimum 6 characters with uppercase, lowercase, number and special character.
                   </p>
                 )}
               </div>
@@ -427,9 +390,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
               {/* Confirm Password */}
 
               <div>
-                <label className="mb-2 block text-sm font-semibold">
-                  Confirm Password
-                </label>
+                <label className="mb-2 block text-sm font-semibold">Confirm Password</label>
 
                 <div className="relative">
                   <Input
@@ -445,11 +406,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     className="absolute right-4 top-1/2 -translate-y-1/2 text-muted-foreground"
                   >
-                    {showConfirmPassword ? (
-                      <EyeOff size={19} />
-                    ) : (
-                      <Eye size={19} />
-                    )}
+                    {showConfirmPassword ? <EyeOff size={19} /> : <Eye size={19} />}
                   </button>
                 </div>
 
@@ -465,9 +422,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
               <div>
                 <label className="mb-2 block text-sm font-semibold">
                   Referral Code{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (Optional)
-                  </span>
+                  <span className="font-normal text-muted-foreground">(Optional)</span>
                 </label>
 
                 <div className="relative">
@@ -505,9 +460,7 @@ export default function Signup({ onBackToLogin }: SignupProps) {
               {/* Login */}
 
               <div className="flex items-center justify-center gap-1 pt-1 text-sm">
-                <span className="text-muted-foreground">
-                  Already have an account?
-                </span>
+                <span className="text-muted-foreground">Already have an account?</span>
 
                 <button
                   type="button"
@@ -521,21 +474,12 @@ export default function Signup({ onBackToLogin }: SignupProps) {
               {/* Terms */}
 
               <div className="flex items-start gap-2 pt-1">
-                <AiTwotoneSafetyCertificate
-                  className="mt-0.5 shrink-0 text-primary"
-                  size={18}
-                />
+                <AiTwotoneSafetyCertificate className="mt-0.5 shrink-0 text-primary" size={18} />
 
                 <p className="text-xs leading-5 text-muted-foreground">
                   By creating an account, you agree to our{" "}
-                  <span className="font-semibold text-primary">
-                    Terms & Conditions
-                  </span>{" "}
-                  and{" "}
-                  <span className="font-semibold text-primary">
-                    Privacy Policy
-                  </span>
-                  .
+                  <span className="font-semibold text-primary">Terms & Conditions</span> and{" "}
+                  <span className="font-semibold text-primary">Privacy Policy</span>.
                 </p>
               </div>
             </form>

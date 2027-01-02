@@ -79,12 +79,12 @@ export interface ProductCardData extends CatalogListingItem {
 }
 
 const stringList = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
 const imageList = (value: unknown): string[] =>
-  stringList(value).map((url) => url.trim()).filter(Boolean);
+  stringList(value)
+    .map((url) => url.trim())
+    .filter(Boolean);
 
 export const formatProductDisplayName = (productName: string, subProductName: string) => {
   const parent = productName.trim();
@@ -97,15 +97,18 @@ export const formatProductDisplayName = (productName: string, subProductName: st
 export const getCatalogProducts = (value: unknown): CatalogProduct[] => {
   const records = Array.isArray(value)
     ? value
-    : value && typeof value === "object" && Array.isArray((value as { products?: unknown }).products)
+    : value &&
+        typeof value === "object" &&
+        Array.isArray((value as { products?: unknown }).products)
       ? (value as { products: unknown[] }).products
       : value && typeof value === "object" && Array.isArray((value as { items?: unknown }).items)
         ? (value as { items: unknown[] }).items
         : [];
 
-  return records.filter(
-    (item): item is CatalogProduct =>
-      Boolean(item && typeof item === "object" && "id" in item && "name" in item && "subProducts" in item),
+  return records.filter((item): item is CatalogProduct =>
+    Boolean(
+      item && typeof item === "object" && "id" in item && "name" in item && "subProducts" in item,
+    ),
   );
 };
 
@@ -150,11 +153,21 @@ export const formatPackageSize = (variant: CatalogPackageVariant) =>
   formatGrams(variant.packageSize * (variant.packageUnit === "kg" ? 1000 : 1));
 
 export const normalizeSearchText = (value: string) =>
-  value.normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").toLocaleLowerCase().trim();
+  value
+    .normalize("NFKD")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .toLocaleLowerCase()
+    .trim();
 
 export const normalizeSearchToken = (token: string) => {
   if (token.endsWith("ies") && token.length > 4) return token.slice(0, -1);
-  if (token.endsWith("ches") || token.endsWith("shes") || token.endsWith("xes") || token.endsWith("zes") || token.endsWith("ses")) {
+  if (
+    token.endsWith("ches") ||
+    token.endsWith("shes") ||
+    token.endsWith("xes") ||
+    token.endsWith("zes") ||
+    token.endsWith("ses")
+  ) {
     return token.slice(0, -2);
   }
   if (token.endsWith("s") && token.length > 3) return token.slice(0, -1);
@@ -162,10 +175,7 @@ export const normalizeSearchToken = (token: string) => {
 };
 
 export const searchTokens = (value: string) =>
-  normalizeSearchText(value)
-    .split(/\s+/)
-    .filter(Boolean)
-    .map(normalizeSearchToken);
+  normalizeSearchText(value).split(/\s+/).filter(Boolean).map(normalizeSearchToken);
 
 export const searchTokenAlternatives = (token: string) => {
   const alternatives = new Set([token]);
@@ -177,13 +187,15 @@ export const searchTokenAlternatives = (token: string) => {
 export const matchesSearchText = (fields: string[], query: string) => {
   const tokens = searchTokens(query);
   const normalizedFields = fields.map(normalizeSearchText);
-  return tokens.every((token) => searchTokenAlternatives(token).some((alternative) =>
-    normalizedFields.some((field) => field.includes(alternative)),
-  ));
+  return tokens.every((token) =>
+    searchTokenAlternatives(token).some((alternative) =>
+      normalizedFields.some((field) => field.includes(alternative)),
+    ),
+  );
 };
 
 export const isUpcoming = (badges: unknown) =>
-  stringList(badges).some(badge => /^upcoming$/i.test(badge.trim()));
+  stringList(badges).some((badge) => /^upcoming$/i.test(badge.trim()));
 
 export const mapProductCards = (products: CatalogProduct[]): ProductCardData[] =>
   mapCatalogListings(products).map((item) => {
@@ -211,14 +223,21 @@ export const collections = [
 
 export type CollectionKey = (typeof collections)[number]["key"];
 
-export function collectionProducts<T extends ProductCardData>(products: T[], key: CollectionKey): T[] {
+export function collectionProducts<T extends ProductCardData>(
+  products: T[],
+  key: CollectionKey,
+): T[] {
   const created = (item: T) => Date.parse(item.productCreatedAt ?? item.createdAt);
   const upcoming = (item: T) => isUpcoming(item.badges);
   if (key === "upcoming") return products.filter((item) => upcoming(item) && !item.isAvailable);
 
   const available = products.filter((item) => item.isAvailable && !upcoming(item));
   if (key === "best-sellers") {
-    return available.filter((item) => item.badges.some((badge) => /^best[ -]?seller$/i.test(badge.trim())));
+    return available.filter((item) =>
+      item.badges.some((badge) => /^best[ -]?seller$/i.test(badge.trim())),
+    );
   }
-  return available.filter((item) => Number.isFinite(created(item))).sort((a, b) => created(b) - created(a));
+  return available
+    .filter((item) => Number.isFinite(created(item)))
+    .sort((a, b) => created(b) - created(a));
 }

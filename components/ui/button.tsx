@@ -9,30 +9,22 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary:
-          "border-transparent bg-primary text-primary-foreground",
+        primary: "border-transparent bg-primary text-primary-foreground",
 
         /** Brand actions for pages adopting the Protein Bay design system. */
-        gold:
-          "border-transparent bg-brand-gold text-brand-charcoal",
+        gold: "border-transparent bg-brand-gold text-brand-charcoal",
 
-        forest:
-          "border-transparent bg-brand-forest text-white",
+        forest: "border-transparent bg-brand-forest text-white",
 
-        "gold-outline":
-          "border-brand-gold bg-white text-brand-charcoal",
+        "gold-outline": "border-brand-gold bg-white text-brand-charcoal",
 
-        outline:
-          "border-primary bg-background text-primary",
+        outline: "border-primary bg-background text-primary",
 
-        secondary:
-          "border-transparent bg-secondary text-secondary-foreground",
+        secondary: "border-transparent bg-secondary text-secondary-foreground",
 
-        ghost:
-          "border-transparent bg-transparent text-foreground",
+        ghost: "border-transparent bg-transparent text-foreground",
 
-        destructive:
-          "border-transparent bg-destructive text-white",
+        destructive: "border-transparent bg-destructive text-white",
 
         link: "border-transparent bg-transparent p-0 text-primary ",
       },
