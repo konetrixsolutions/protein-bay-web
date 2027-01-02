@@ -25,6 +25,7 @@ import { getCartItems } from "@/lib/cartApi";
 import { formatGrams } from "@/lib/catalog";
 import { formatDeliveryRange } from "@/lib/deliveryDisplay";
 import { hasAuthSession, redirectToLogin, requireAuthentication } from "@/lib/authSession";
+import { navigateInternal } from "@/lib/safeNavigation";
 
 type CartItem = {
   id: string;
@@ -551,7 +552,11 @@ const Cart = () => {
       setUseReferralBonus(false);
       setCheckoutTransition(true);
       window.dispatchEvent(new Event("cartUpdated"));
-      router.push(`/order-confirmation/${orderId}`);
+      navigateInternal(
+        router,
+        `/order-confirmation/${encodeURIComponent(orderId)}`,
+        window.location.origin,
+      );
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         redirectToLogin(router, { kind: "navigate", returnTo: "/cart" });

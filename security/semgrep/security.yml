@@ -36,12 +36,16 @@ rules:
     languages: [typescript, javascript]
     severity: ERROR
     message: "Untrusted dynamic navigation or link URL may enable open redirect or javascript protocol handling."
-    pattern-either:
-      - pattern: "window.location.href = $VALUE"
-      - pattern: "window.location.assign($VALUE)"
-      - pattern: "window.location.replace($VALUE)"
-      - pattern: "window.open($VALUE, ...)"
-      - pattern: "router.push($VALUE)"
+    patterns:
+      - pattern-either:
+          - pattern: "window.location.href = $VALUE"
+          - pattern: "window.location.assign($VALUE)"
+          - pattern: "window.location.replace($VALUE)"
+          - pattern: "window.open($VALUE, ...)"
+          - pattern: "router.push($VALUE)"
+      - pattern-not: "window.location.assign(safeInternalUrl(...))"
+      - pattern-not: "window.open(safeExternalUrl(...), ...)"
+      - pattern-not: "router.push(safeInternalUrl(...))"
 
   - id: frontend-javascript-protocol
     languages: [typescript, javascript]

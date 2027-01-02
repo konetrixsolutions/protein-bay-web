@@ -25,6 +25,7 @@ import {
   Star,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { navigateInternal } from "@/lib/safeNavigation";
 import { Button } from "@/components/ui/button";
 import {
   formatPackageSize,
@@ -364,7 +365,7 @@ const ProductView = () => {
         // no-op in non-browser environments
       }
 
-      router.push("/cart");
+      navigateInternal(router, "/cart", window.location.origin);
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 401) {
         redirectToLogin(router, action);

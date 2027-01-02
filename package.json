@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:search": "node --experimental-strip-types --test lib/catalog.search.test.ts lib/authEndpoints.test.ts lib/cancellationEligibility.test.ts",
+    "test:search": "node --experimental-strip-types --test lib/catalog.search.test.ts lib/authEndpoints.test.ts lib/cancellationEligibility.test.ts lib/safeNavigation.test.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

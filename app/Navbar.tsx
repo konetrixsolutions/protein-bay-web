@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { checkAuthSession } from "@/lib/authSession";
+import { navigateInternal } from "@/lib/safeNavigation";
 import { getCartCount } from "@/lib/cartApi";
 import { Navigation } from "./home/Navigation";
 
@@ -80,7 +81,11 @@ function PortalNavigation() {
         const query = search.trim();
         if (!query) return;
         url.searchParams.set("q", query);
-        router.push(url.pathname + "?" + url.searchParams.toString() + (url.hash || ""));
+        navigateInternal(
+          router,
+          url.pathname + "?" + url.searchParams.toString() + (url.hash || ""),
+          window.location.origin,
+        );
       }}
       onSearchChange={
         pathname === "/wishlist"

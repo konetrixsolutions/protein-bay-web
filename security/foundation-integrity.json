@@ -12,31 +12,31 @@
       "sha256": "872b50c8c4d6f03c964d52b77e8b4900a3d06108aab4a8923212ea26aae86f7b"
     },
     "security/policy.md": {
-      "sha256": "329edcfef4ae180103a7143c0ad47b9938d33b8d866edf2bcc37df3704987142"
+      "sha256": "b1efaa2ca8da535f37fe43be044c18261d7e449fb562304857627cc691c9f7c9"
     },
     "security/scripts/audit-policy.cjs": {
-      "sha256": "2922ef125495abc23b5b67ca2430269527e46390417cd9b11af520a3bb017f1b"
+      "sha256": "8ecfbec6ae18a9dac0408b13f8cf34713bcce6c113e1974dad777dfba9521e00"
     },
     "security/scripts/gate.cjs": {
-      "sha256": "a000d090ed3ed0fc0613d18f1944ae0b655f44ad0893f472d1164c65b5ab33b4"
+      "sha256": "8104e35dc6e9e5ca545f9d00979a2acb9f555af88b8d88dd3fd5d076b8af505d"
     },
     "security/scripts/install-semgrep.cjs": {
-      "sha256": "677370c54e9d0f9c96ea094cbd5b43ef19c47c895e67f8549bbc19061d2e7b01"
+      "sha256": "0c0279296dd3c53869e007a4f4f4fab2de695d4067a2ba6ef7595a90043cae37"
     },
     "security/scripts/install-tools.cjs": {
-      "sha256": "b0b2c71305ce7349a0ea3d5cf4e99a8e34455a7462e74957bf499484c61eb33e"
+      "sha256": "04a401bb6874c1e60b4b2037300aa20efb99cf2f7850b9b4a3bc2327e74c1d5b"
     },
     "security/scripts/integrity.cjs": {
-      "sha256": "90383917cb56752588299099b260a963b1c36010614975cf408d8805f1b34b62"
+      "sha256": "9a485ecfc668d24390e1a1b93f1ec43f1fe37b7949cde6ec39ea1312e8e9ac66"
     },
     "security/scripts/sast.cjs": {
-      "sha256": "fe2e5a8e0504b731f9cf0ca9387eed075a4c84a214f8b42ffe5870ab65a76873"
+      "sha256": "0c56089a8ac4983c2f3f3e2f709fcc0cb93d96af4d0767bc1e94e21d0ab08816"
     },
     "security/scripts/secret-scan.cjs": {
-      "sha256": "93255362c99be0169bf95ece02ec640d954c896f8f3f1c834088241544aa4b8e"
+      "sha256": "ac492e383ba42f7c1d184080cbeac825435f9269c702cc645aa86d52bae10898"
     },
     "security/scripts/workflow-audit.cjs": {
-      "sha256": "f67fccd002ea45f29f97842ec9160c0c7772b8179a1f98d700e07601379ba603"
+      "sha256": "6bf5dd311beb16d94e570d0708b761c7cf5f5836ac90064356d0927b7da3502f"
     },
     "security/scripts/workflow-policy.py": {
       "sha256": "b809a3153d7523dba9be7b77e557de9fc1da7776fe14c934adb1ae75fa2e68d8"
@@ -48,31 +48,31 @@
       "sha256": "00369ed08a11933d28391eb2bb0a25914770496f73fb5eaa0cb3333621030abb"
     },
     "security/semgrep/security.yml": {
-      "sha256": "9aca57f880d42688972d689b9b7c237b7363ad900b20874512bc3551abec716a"
+      "sha256": "fc3a31cdf44a38a6b887abde88e6e31eb70da799b57ac2e73d8342194428c172"
     },
     "security/tests/audit-policy.test.cjs": {
-      "sha256": "8d648f8f8773864bd86fb35fb6a4f284cf2c3b4fc859fed442b5322d720af8e5"
+      "sha256": "9b13cd9c2ccd6836d990c416abd7da43d9dbad866526864d693db6853ddab507"
     },
     "security/tests/gate.test.cjs": {
-      "sha256": "70655c7f5188cb037255fe246b26989de97ece840e7b0eeffaec47178c75983c"
+      "sha256": "a6f37cda4ed8dbd9d1304fdb55986023aa5e9d27039f7569d45fe29e8d11e69f"
     },
     "security/tests/helpers.cjs": {
-      "sha256": "65a2c24be865d05d281e6a2709362286f6239a2fd54f2fed33e39459e9a18051"
+      "sha256": "8b7a1ea53933cd69b61bb3d39339efd8f16f66bff37f1f9aeef08dec5d97c7b2"
     },
     "security/tests/integrity.test.cjs": {
-      "sha256": "1200e25ac68a428fbf22f852578c0cd6209dbd9d1500dc4d76e89a73eeb874bb"
+      "sha256": "53113db88a12fbadbfe48a917222f27297bdde99f51f42ecd21cc471b765e6b4"
     },
     "security/tests/sast.test.cjs": {
-      "sha256": "7ac0b7a8c4b0d2d8e5aee7732f8a0f193455454226731806d1baad01ad427a04"
+      "sha256": "397bf42b6f3f466f5bf00c2bf2e13f67458c8565f86090d8ec978f43eff2c402"
     },
     "security/tests/secret-scan.test.cjs": {
-      "sha256": "55c08bd0b6612c060b6c78be0d92d9bf7202dbca76bfced8650437dff0c163e3"
+      "sha256": "db40b5bbb6ec6121e6db04f08e434fe99b722052ceea0d45f0fa497da19985d9"
     },
     "security/tests/workflow.test.cjs": {
-      "sha256": "3271be28cac7f977ea8e32a731ec33d366fcbc03840f1ff21c0ec71601174b77"
+      "sha256": "ded6200290c28682deef3346dddb1252e8e97e2bb1fbadeb554d0c399c8655cc"
     },
     "security/tools.json": {
-      "sha256": "8935fe4b910c2988281adc2d7fe47b1032afb5b1aa48b74484001595b270c315"
+      "sha256": "d987dd461a296fafd5edcf28514f0773fb6902f8b1e4bb987c404d2dabee68f5"
     }
   }
 }

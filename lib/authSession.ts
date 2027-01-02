@@ -1,6 +1,7 @@
 import axios, { type AxiosRequestConfig } from "axios";
 import { toast } from "react-toastify";
 import { isAuthenticationEndpoint, isProtectedEndpoint } from "./authEndpoints";
+import { navigateInternal, safeReturnPath } from "./safeNavigation";
 
 const AUTH_SESSION_KEY = "proteinbay-authenticated";
 const PENDING_AUTH_ACTION_KEY = "proteinbay-pending-auth-action";
@@ -156,15 +157,21 @@ export const requireAuthentication = async (
     return false;
   }
 
-  window.sessionStorage.setItem(PENDING_AUTH_ACTION_KEY, JSON.stringify(action));
-  router.push("/auth/login");
+  window.sessionStorage.setItem(
+    PENDING_AUTH_ACTION_KEY,
+    JSON.stringify({ ...action, returnTo: getSafeReturnPath(action.returnTo) }),
+  );
+  navigateInternal(router, "/auth/login", window.location.origin);
   return false;
 };
 
 export const redirectToLogin = (router: ClientRouter, action: PendingAuthAction) => {
   clearAuthSession();
-  window.sessionStorage.setItem(PENDING_AUTH_ACTION_KEY, JSON.stringify(action));
-  router.push("/auth/login");
+  window.sessionStorage.setItem(
+    PENDING_AUTH_ACTION_KEY,
+    JSON.stringify({ ...action, returnTo: getSafeReturnPath(action.returnTo) }),
+  );
+  navigateInternal(router, "/auth/login", window.location.origin);
 };
 
 export const consumePendingAuthAction = (): PendingAuthAction | null => {
@@ -189,7 +196,10 @@ export const consumePendingAuthAction = (): PendingAuthAction | null => {
     (pendingAction.cartItemId === undefined || typeof pendingAction.cartItemId === "string") &&
     typeof pendingAction.returnTo === "string"
   ) {
-    return pendingAction as PendingAuthAction;
+    return {
+      ...pendingAction,
+      returnTo: getSafeReturnPath(pendingAction.returnTo),
+    } as PendingAuthAction;
   }
 
   if (
@@ -197,26 +207,23 @@ export const consumePendingAuthAction = (): PendingAuthAction | null => {
     typeof pendingAction.subProductId === "string" &&
     typeof pendingAction.returnTo === "string"
   ) {
-    return pendingAction as PendingAuthAction;
+    return {
+      ...pendingAction,
+      returnTo: getSafeReturnPath(pendingAction.returnTo),
+    } as PendingAuthAction;
   }
 
-  if (
-    pendingAction.kind === "navigate" &&
-    typeof pendingAction.returnTo === "string" &&
-    pendingAction.returnTo.startsWith("/") &&
-    !pendingAction.returnTo.startsWith("//")
-  ) {
-    return pendingAction as PendingAuthAction;
+  if (pendingAction.kind === "navigate" && typeof pendingAction.returnTo === "string") {
+    return {
+      kind: "navigate",
+      returnTo: getSafeReturnPath(pendingAction.returnTo),
+    };
   }
 
   throw new Error("Saved login action is invalid.");
 };
 
-export const getSafeReturnPath = (path: string | undefined) => {
-  if (!path || !path.startsWith("/") || path.startsWith("//")) {
-    return "/home";
-  }
-
-  const pathname = path.split(/[?#]/, 1)[0];
-  return pathname === "/auth/login" || pathname === "/auth/signup" ? "/home" : path;
-};
+export const getSafeReturnPath = (
+  path: string | undefined,
+  origin = typeof window === "undefined" ? "https://proteinbay.invalid" : window.location.origin,
+) => safeReturnPath(path, origin);

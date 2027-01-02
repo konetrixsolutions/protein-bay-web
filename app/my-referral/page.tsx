@@ -15,6 +15,7 @@ import {
 } from "react-icons/fi";
 import { toast } from "react-toastify";
 import { Skeleton } from "@/components/ui/skeleton";
+import { openTrustedExternalUrl } from "@/lib/safeNavigation";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 type Activity = {
@@ -134,11 +135,9 @@ export default function MyReferralsPage() {
   }
   async function shareWhatsApp() {
     if (!link) return;
-    window.open(
-      `https://wa.me/?text=${encodeURIComponent(`Join ProteinBay with my referral code ${code}: ${link}`)}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    const shareUrl = new URL("https://wa.me/");
+    shareUrl.searchParams.set("text", `Join ProteinBay with my referral code ${code}: ${link}`);
+    openTrustedExternalUrl(shareUrl.href, "https://wa.me");
   }
   async function withdraw(event: React.FormEvent) {
     event.preventDefault();

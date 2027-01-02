@@ -5,6 +5,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { navigateInternal } from "@/lib/safeNavigation";
 import { ArrowRight, Banknote, Leaf, Package } from "lucide-react";
 import Image from "next/image";
 import { Navigation } from "./Navigation";
@@ -449,7 +450,11 @@ export default function Home() {
         onSearch={() => {
           const query = search.trim();
           setSubmittedQuery(query);
-          router.push(query ? "/home?q=" + encodeURIComponent(query) : "/home");
+          navigateInternal(
+            router,
+            query ? "/home?q=" + encodeURIComponent(query) : "/home",
+            window.location.origin,
+          );
           setLoading(true);
           void fetchProducts(query).finally(() => setLoading(false));
         }}

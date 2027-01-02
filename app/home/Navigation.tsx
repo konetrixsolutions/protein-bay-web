@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { requireAuthentication, clearAuthSession } from "@/lib/authSession";
+import { assignInternalRoute, navigateInternal } from "@/lib/safeNavigation";
 import { useRouter, usePathname } from "next/navigation";
 import axios from "axios";
 import { toast } from "react-toastify";
@@ -372,7 +373,7 @@ export function Navigation({
       window.dispatchEvent(new Event("wishlistSearchClear"));
     }
     if (destination !== window.location.pathname + window.location.search + window.location.hash) {
-      router.push(destination);
+      navigateInternal(router, destination, window.location.origin);
     }
   }
 
@@ -381,17 +382,18 @@ export function Navigation({
     setSubmittedQueryState(suggestion.label);
     closeSuggestions();
     setSearch(suggestion.label);
-    router.push(suggestion.href);
+    navigateInternal(router, suggestion.href, window.location.origin);
   }
 
   async function visit(returnTo: string) {
-    if (await requireAuthentication(router, { kind: "navigate", returnTo })) router.push(returnTo);
+    if (await requireAuthentication(router, { kind: "navigate", returnTo }))
+      navigateInternal(router, returnTo, window.location.origin);
   }
   async function logout() {
     try {
       await axios.post(api + "/auth/logout", {}, { withCredentials: true });
       clearAuthSession();
-      window.location.assign("/home");
+      assignInternalRoute("/home", window.location.origin);
     } catch {
       toast.error("Unable to sign out.");
     }

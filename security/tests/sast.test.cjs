@@ -17,6 +17,8 @@ test("safe React fixture passes", () => {
     "const apiUrl = process.env.NEXT_PUBLIC_API_URL;",
     "const element = <div>Safe & secure {apiUrl}</div>;",
     'console.log("event");',
+    "router.push(safeInternalUrl(destination, origin));",
+    'window.open(safeExternalUrl(destination, "https://wa.me"), "_blank");',
   ].join("\n");
   assert.equal(scan(code).status, 0);
 });
@@ -30,6 +32,7 @@ const unsafeCases = [
   ],
   ["frontend-unsanitized-html-sink", "element.innerHTML = untrustedContent;"],
   ["frontend-unsafe-dynamic-url", "window.location.href = destination;"],
+  ["frontend-unsafe-dynamic-url", "router.push(destination);"],
   ["frontend-javascript-protocol", 'const link = "javascript:alert(1)";'],
   ["frontend-sensitive-browser-storage", 'localStorage.setItem("authToken", token);'],
   ["frontend-sensitive-log", 'console.log("credential", request.authorization);'],

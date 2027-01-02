@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "react-toastify";
 import { ShopError } from "../ShopState";
 import { clearAuthSession, redirectToLogin, requireAuthentication } from "@/lib/authSession";
+import { navigateInternal } from "@/lib/safeNavigation";
 
 import {
   formatPackageSize,
@@ -491,7 +492,7 @@ const Wishlist = () => {
                     }
 
                     try {
-                      router.push(item.href);
+                      navigateInternal(router, item.href, window.location.origin);
                     } catch {}
                   }}
                   className="group product-tile pb-product-card h-full cursor-pointer"

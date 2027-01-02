@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { FiArrowRight, FiCheck, FiShoppingBag } from "react-icons/fi";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDeliveryRange, formatOrderNumber } from "@/lib/deliveryDisplay";
+import { navigateInternal } from "@/lib/safeNavigation";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -251,7 +252,7 @@ const OrderConfirmationPage = () => {
             </Link>
             <button
               type="button"
-              onClick={() => router.push("/orders")}
+              onClick={() => navigateInternal(router, "/orders", window.location.origin)}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-brand-forest px-5 text-sm font-semibold text-brand-forest transition-colors hover:bg-accent"
             >
               View My Orders <FiArrowRight size={16} />
